@@ -679,6 +679,9 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
      a pixel as the rewrite opened. */
   border-width: 0;
   padding: 1px;
+  /* Inside the field's edge, so the message's head over it (surfaces.css) covers none of
+     the ring. */
+  --lf-ring-at: var(--lf-focus-ring-inset);
 }
 .lf-msg-editor
   leaf-composition-field
@@ -977,8 +980,4 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-anchored-comment-box[data-lf-presentation="inline"] *::before,
 .lf-anchored-comment-box[data-lf-presentation="inline"] *::after {
   box-sizing: inherit;
-}
-/* Only a floating box is carried (surface-grip.js), so a seated one shows no grip. */
-.lf-anchored-comment-box[data-lf-presentation="inline"] > .lf-surface-grip {
-  display: none;
 }

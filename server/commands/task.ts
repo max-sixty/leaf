@@ -6,6 +6,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import {
   PAGE_SUBJECT,
   agentFindings,
+  changedMeanwhile,
   pageSubject,
   refusedFromFindings,
   taskFields,
@@ -150,7 +151,13 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
 ): Effect.fn.Return<
   EventRecord,
   TaskCmdError,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Harnesses | Sessions
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | RevisionCache
+  | Presence
+  | Harnesses
+  | Sessions
 > {
   if ((status === "failed" || status === "dropped") && options?.text === undefined) {
     return yield* new RefusedError({
@@ -167,17 +174,22 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
 
   const harnesses = yield* Harnesses;
   const sessions = yield* Sessions;
+  const presence = yield* Presence;
 
   const identity = yield* harnesses.messageIdentity;
   const turn = yield* sessions.actingTurn(identity?.session);
 
-  return yield* withActivatedPage(pageDir, ({ tx, activation }) =>
+  return yield* withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
     Effect.gen(function* () {
       if (status === "done" && activation.error !== null) {
         return yield* refusedFromFindings([
           agentFindings.invalidSource("mark this done", activation.error),
         ]);
       }
+      const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
+        preloaded: activeReading,
+      });
+      const meanwhile = changedMeanwhile(tx.pageDir, work);
       const { record } = yield* tx.appendAdmitted({
         kind: "task_status",
         author: "agent",
@@ -186,6 +198,7 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
         item,
         ...taskFields(status, options?.text, options?.blocks),
       });
+      yield* noteFindings(...meanwhile);
       return record;
     }),
   );

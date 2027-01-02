@@ -3173,13 +3173,13 @@ describe("website page agent", () => {
     return { now, slots, visitor, fill, end };
   }
 
-  it("runs 300 containers at once for one address and 1,000 for the site, and keeps those in use", async () => {
+  it("runs 100 containers at once for one address and 1,000 for the site, and keeps those in use", async () => {
     const { now, slots, visitor, fill, end } = slottedSite();
     const office = "203.0.113.1";
     try {
       const first = visitor("first", office);
       const second = visitor("second", office);
-      fill(299, () => office);
+      fill(99, () => office);
       expect((await first.comments()).status).toBe(200);
       const refused = await second.comments();
       expect(refused.status).toBe(503);
@@ -3202,12 +3202,12 @@ describe("website page agent", () => {
       for (let each = 0; each < 2; each += 1)
         expect((await visitor(`nowhere ${each}`).comments()).status).toBe(200);
       expect(slots.take("nowhere 2", "unknown")).toBe(true);
-      for (let each = 3; each < 300; each += 1)
+      for (let each = 3; each < 100; each += 1)
         slots.take(`nowhere ${each}`, "unknown");
-      expect((await visitor("nowhere 300").comments()).status).toBe(503);
+      expect((await visitor("nowhere 100").comments()).status).toBe(503);
 
       // The site's other slots, from as many addresses as it takes.
-      for (let each = 0; each < 400; each += 1)
+      for (let each = 0; each < 800; each += 1)
         expect(slots.take(`site ${each}`, `198.51.100.${each % 200}`)).toBe(true);
       expect((await visitor("third", "192.0.2.1").comments()).status).toBe(503);
 
@@ -3232,7 +3232,7 @@ describe("website page agent", () => {
       expect((await late.comments()).status).toBe(200);
       // Its alarm hasn't come, and the address's slots have all gone to others.
       now.mockReturnValue(at(12));
-      fill(300, () => office);
+      fill(100, () => office);
       forwardedContainerFetch.mockClear();
       expect((await late.comments()).status).toBe(503);
       expect(forwardedContainerFetch).not.toHaveBeenCalled();
@@ -4659,6 +4659,35 @@ describe("two versions answering while an upload spreads", () => {
       for (const dropped of ["Leaf-Release", "Refresh", "Set-Cookie"])
         expect(answer.headers.get(dropped)).toBeNull();
     }
+  });
+
+  it("shows a live sample only inside the page that made it", async () => {
+    const env = deploy(RELEASE);
+    const sampled = vi.fn(async () => new Response("<!doctype html>the sample"));
+    env.PAGES = {
+      idFromString: (name: string) => name,
+      get: () => ({ fetch: sampled }),
+    } as never;
+    const inside = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
+    const words = async (headers: Record<string, string>, path = "") =>
+      (await ask(env, path + inside, headers)).text();
+    const frame = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe" };
+
+    for (const alone of [
+      { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" },
+      { ...frame, "Sec-Fetch-Site": "cross-site" },
+      { Accept: "text/html,*/*;q=0.8" },
+    ])
+      expect(await words(alone)).toContain('<a href="/examples/triage-board/"');
+    expect(await words({ Accept: "text/html" }, "/no-such-page")).toContain(
+      '<a href="/"',
+    );
+    expect(sampled).not.toHaveBeenCalled();
+
+    const framed = { ...frame, "Sec-Fetch-Site": "same-origin" };
+    expect(await words(framed)).toContain("the sample");
+    // What the sample's own page asks for, and the placeholder's script in its frame.
+    expect(await words({ "Sec-Fetch-Mode": "cors" })).toContain("the sample");
   });
 
   it("opens a live sample in a reader's page without moving the tab on", async () => {

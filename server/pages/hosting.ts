@@ -915,8 +915,8 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       scope,
     );
 
-    // Starting leaves about 30 MB of code that won't run again, which the engine otherwise
-    // keeps for as long as the server runs. Deprecated in Bun, whose `gc` doesn't free it.
+    // Starting leaves code that won't run again, which the engine otherwise keeps for as
+    // long as the server runs. Deprecated in Bun, whose `gc` doesn't free it.
     yield* Effect.sleep(IDLE_LOOK_INTERVAL).pipe(
       Effect.andThen(Effect.sync(() => Bun.shrink())),
       Effect.forkIn(scope),

@@ -23,7 +23,7 @@ import { releaseFocus } from "../../dom/focus-layers.js";
 import { type ClipCache, shownRect } from "../../dom/geometry.js";
 import { PageModes, isPageModeActive, type PageMode } from "../../dom/page-modes.js";
 import { union } from "../../lib/rect.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { counted } from "../../lib/text-format.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import type { Box } from "../../base/box.js";
@@ -178,7 +178,7 @@ export function nearestTarget({ x, y }: { x: number; y: number }) {
           !close.some(
             (other) =>
               hintElement(other.target) !== hintElement(target) &&
-              under(hintElement(other.target), hintElement(target)),
+              isWithin(hintElement(other.target), hintElement(target)),
           ),
       )
       .sort((a, b) => a.distance - b.distance)[0]?.target ?? null

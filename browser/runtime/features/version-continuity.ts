@@ -1328,6 +1328,10 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
           savedView &&
           arrival.restoresSavedView(Boolean(aimedAt), get(runtimeAtoms.revision))
         ) {
+          // An older version can lack the words the user was reading, and their section,
+          // so a page the tab has already shown starts from where they stood in it.
+          if (!arrival.showsUpdatedNotice(get(runtimeAtoms.revision)))
+            setScroll(pageScroller, { top: savedView.page?.y ?? 0 });
           restoreOnceDrawn(savedView, currentIntent);
         } else landDefaultFocus();
       });

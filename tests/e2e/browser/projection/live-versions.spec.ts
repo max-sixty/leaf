@@ -280,6 +280,44 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   await expect(page).toHaveTitle("Live first");
 });
 
+test(
+  "an older version without the passage being read opens near it, as does the latest again",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const long = (added: string) =>
+      leafPage(
+        "Pilot",
+        `<style>p { block-size: 120px }</style><h1>Pilot</h1>${Array.from({ length: 12 }, (_, n) => `<p>Visit ${n} went as planned.</p>`).join("")}
+${added}${Array.from({ length: 12 }, (_, n) => `<p>Cost ${n} was as agreed.</p>`).join("")}`,
+      );
+    const served = await serve(long(""));
+    await served.publish(
+      2,
+      long('<section id="next"><h2>Next</h2><p>Book the hall.</p></section>'),
+      "added the next steps",
+    );
+    await openPage(page, served.baseUrl);
+    await page.locator("#next").evaluate((next) => next.scrollIntoView());
+    await rendered(page);
+    const read = await page.evaluate(() => scrollY);
+    expect(read).toBeGreaterThan(1000);
+    const moved = async () => Math.abs((await page.evaluate(() => scrollY)) - read);
+
+    await (
+      await panelVersions(page)
+    )
+      .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
+      .click();
+    await page.waitForURL(/versions\/v1\.html/);
+    await waitUntilReady(page);
+    expect(await moved()).toBeLessThan(300);
+
+    await latestPress(page).click();
+    await waitUntilReady(page);
+    expect(await moved()).toBeLessThan(300);
+  },
+);
+
 test("an older version holds the panel open to say so, and leaves the fold as chosen", async ({
   page,
   serve,

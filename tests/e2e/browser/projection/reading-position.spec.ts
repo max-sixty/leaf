@@ -1600,13 +1600,10 @@ test("native fragment arrival stays where the browser landed it", async ({
     ),
   );
   await openPage(page, `${served.url}#arrival`);
-  const position = await page.locator("#arrival").evaluate((element) => ({
-    top: element.getBoundingClientRect().top,
-    clear: Number.parseFloat(
-      getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-    ),
-  }));
-  expect(Math.abs(position.top - position.clear)).toBeLessThan(2);
+  const arrival = page.locator("#arrival");
+  const top = await arrival.evaluate((el) => el.getBoundingClientRect().top);
+  const clear = await landingInPage.call("landingTop", arrival);
+  expect(Math.abs(top - clear)).toBeLessThan(2);
 });
 
 for (const late of ["picture", "widget"] as const) {
@@ -1672,12 +1669,10 @@ ${above}
         page.getByRole("textbox", { name: "File contents", exact: true }),
       ).toContainText("Line 59 of the notes.");
     }
-    const bandTop = (await landingInPage.call("band", page)).top;
-    const landed =
-      (await page
-        .locator("#arrival")
-        .evaluate((el) => el.getBoundingClientRect().top)) - bandTop;
-    expect(Math.abs(landed)).toBeLessThan(2);
+    const arrival = page.locator("#arrival");
+    const top = await arrival.evaluate((el) => el.getBoundingClientRect().top);
+    const clear = await landingInPage.call("landingTop", arrival);
+    expect(Math.abs(top - clear)).toBeLessThan(2);
   });
 }
 

@@ -127,7 +127,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           '@import "./shared.css"; @media (width > 20em) { p { margin: 0; } }';
         const unused = "p { padding: 999px; }";
         const downloadScript = "export const download = true;";
-        const widgetScript = "export const styling = `p { color: blue }`;";
+        const widgetScript = "export default `p { color: blue }`;";
         const script = 'import "./shared.js"; export const label = "é";';
         const sharedScript = "export const shared = true;";
         const inlineScript = 'import "./page/main.js";';
@@ -516,7 +516,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const uninitDir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-inspect-uninit-",
+          prefix: "leaf's inspect (2) ",
         });
 
         const uninit = yield* runInspectCli(["page", "inspect", uninitDir]);
@@ -535,10 +535,20 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           readonly error: string;
           readonly findings: ReadonlyArray<{ readonly code: string }>;
         };
-        assert.include(
-          noLayerJson.error,
-          "has no layer.json this Leaf can read; run `leaf page init ",
+        const [, init] =
+          /has no layer.json this Leaf can read; run `(leaf page init [^`]+)`/.exec(
+            noLayerJson.error,
+          )!;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const words = yield* spawner.string(
+          ChildProcess.make("sh", ["-c", `leaf() { printf '%s\\n' "$@"; }; ${init}`]),
         );
+        const canonicalDir = yield* fs.realPath(uninitDir);
+        assert.deepStrictEqual(words.trimEnd().split("\n"), [
+          "page",
+          "init",
+          canonicalDir,
+        ]);
         assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
         // Newer protocol in layer.json is refused with structured newer-protocol finding.

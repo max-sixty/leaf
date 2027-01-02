@@ -81,7 +81,7 @@ import { PRESSES } from "../dom/control-selectors.js";
 import { returnFocus } from "../readings/focus-return.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { claimReachStop, placeable, releaseReachStop } from "../dom/focus-targets.js";
-import { actionPress, offerAttributes } from "../lib/controls.js";
+import { buttonView, controlAttributes } from "../lib/controls.js";
 import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
@@ -289,6 +289,11 @@ const INSPECTS =
   ".lf-media-open[data-lf-media-url], .lf-media-open[data-lf-media-canvas]";
 const OPENS = `${INSPECTS}, a[href]:has(img), img[src]`;
 
+// Which file an address names. A page's own has one address that the page loads, in the
+// revision that names it, and another that a link opens, as the file stands now.
+const fileOf = (address: string): string =>
+  address.replace(/^(https?:\/\/[^/]+)\/(?:.*?\/)?(page\/[^?#]*).*$/, "$1/$2");
+
 // What the viewer shows for a press on `el`, or null where the press keeps its own
 // meaning, as a link to another destination does.
 const openingOf = (
@@ -310,11 +315,11 @@ const openingOf = (
   if (el instanceof HTMLAnchorElement) {
     // Only an image link to its own file opens inspection.
     const image = el.querySelector("img");
-    return image &&
-      !el.hasAttribute("download") &&
-      (el.href === image.src || el.href === image.currentSrc)
-      ? { source: el.href, alt: image.alt || DEFAULT_IMAGE_ALT }
-      : null;
+    if (!image || el.hasAttribute("download")) return null;
+    const source = [image.src, image.currentSrc].find(
+      (url) => fileOf(url) === fileOf(el.href),
+    );
+    return source ? { source, alt: image.alt || DEFAULT_IMAGE_ALT } : null;
   }
   return isZoomableImage(el)
     ? { source: el.currentSrc || el.src, alt: el.alt || DEFAULT_IMAGE_ALT }
@@ -1072,7 +1077,7 @@ const MediaViewer = Html.component({
 const originalLink = (h: Html.H<Msg>, url: string) =>
   h.a
     .attrs(
-      offerAttributes("a", "lf-media-viewer-original", {
+      controlAttributes("a", "lf-media-viewer-original", {
         pressable: true,
       }),
     )
@@ -1144,7 +1149,7 @@ const viewerView = (
             .class("lf-media-viewer-steps")
             .attr("hidden", steps ? undefined : "")
             .children(
-              actionPress(
+              buttonView(
                 h,
                 "symbol",
                 "lf-media-viewer-step",
@@ -1162,7 +1167,7 @@ const viewerView = (
                 .class("lf-media-viewer-place")
                 .attr("data-lf-room", `${of}/${of}`)
                 .children(h.span.children(at ? `${at}/${of}` : "")),
-              actionPress(
+              buttonView(
                 h,
                 "symbol",
                 "lf-media-viewer-step",
@@ -1177,7 +1182,7 @@ const viewerView = (
                   ),
               ),
             ),
-          actionPress(
+          buttonView(
             h,
             "word",
             "lf-media-viewer-zoom",
@@ -1198,7 +1203,7 @@ const viewerView = (
               ),
           ),
           shown.image.commentable
-            ? actionPress(
+            ? buttonView(
                 h,
                 "symbol",
                 "",
@@ -1211,7 +1216,7 @@ const viewerView = (
                   ),
               )
             : null,
-          actionPress(
+          buttonView(
             h,
             "symbol",
             "",
@@ -1223,7 +1228,7 @@ const viewerView = (
                 "aria-expanded": "false",
               }),
           ),
-          actionPress(
+          buttonView(
             h,
             "symbol",
             "",

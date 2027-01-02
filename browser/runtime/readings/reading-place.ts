@@ -28,6 +28,10 @@
  *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
  *   no place once a version removes it, while it is out of sight, or where it is the block
  *   being read and starts above the edge.
+ * - The words the user has selected, by their top, through a revision, while it is in
+ *   sight and no control above marks the place. Focus on what holds the words, as a press in a code pane leaves
+ *   it, gives way to them, and focus moved elsewhere ends them. At the box's start, the
+ *   start stands ahead of them, by the same choice as for the first line.
  * - What the edge cuts where no words stand: a drawing, by how far through its height the
  *   edge cuts it, or a box scrolling its words on its own, by its top, so it keeps its
  *   place as it grows to show every line it holds. A pane that ends between the edge and
@@ -75,15 +79,17 @@ import {
   showsContents,
   stuckBox,
   drawsText,
+  drawsTextInView,
 } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { holds, intersect, overlaps } from "../shared/rect.js";
 import { userScrollsDown } from "../shared/scroll-range.js";
 import { contentsRects, DRAWING, draws } from "../shared/shown-box.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   closedOver,
+  drawn,
   eachRenderedElement,
   isText,
   renderedOrder,
@@ -94,7 +100,14 @@ import {
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
-import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
+import {
+  blockAt,
+  layoutBox,
+  pageBlocks,
+  pageDocument,
+  pageRuns,
+  pageSelection,
+} from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
@@ -127,6 +140,7 @@ import {
 import { runtimeAtoms } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
+import { pageRange } from "../dom/native-selection.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
@@ -139,7 +153,7 @@ import {
   readingLine,
   scrolledSinceFocus,
 } from "./user-place.js";
-import { scrollIntoView } from "./landing-scroll.js";
+import { drawForLanding, scrollIntoView } from "./landing-scroll.js";
 import { sameControl } from "./control-name.js";
 import { subjectOf } from "./off-flow.js";
 import { scrollChainOf, scrollersOf } from "./scroll-containers.js";
@@ -162,7 +176,7 @@ export type ReadingPlace = Partial<Anchor> & {
   [READ_BOX]?: WeakRef<Element>;
   [FOCUSED_PLACE]?: {
     on: () => Element | null;
-    // What marks it, or null for the words a surface is about.
+    // What marks it, or null for words: those a surface is about, or those selected.
     mark: (() => Element | null) | null;
     surface: WeakRef<Element>;
     intent: UserIntent;
@@ -187,18 +201,30 @@ const rests = ({ x, y }: ReturnType<typeof pointerAt>) =>
   pointerAt().x === x && pointerAt().y === y;
 const surfaceOf = (node: Element) =>
   containingReadingRegionFor(node)?.host ?? pageDocument();
+const focusedNow = () => focused(readAtom);
+// The words the user has selected in the page while focus is on `on`, where it holds
+// either end of them.
+function selectedOn(on: Element | null) {
+  const selection = pageSelection();
+  const words = selection && pageRange(selection);
+  return words &&
+    [words.startContainer, words.endContainer].some((end) => isWithin(end, on))
+    ? words
+    : null;
+}
 const focusedPlace = (reading: ReadingPlace | null | undefined) => {
   const place = reading?.[FOCUSED_PLACE];
   const on = place?.on();
   if (!place || !on) return null;
-  const mark = subjectOf(on) ?? on;
+  const mark = subjectOf(on) ?? (place.mark ? on : selectedOn(on));
+  if (!mark) return null;
   if (place.mark ? mark !== place.mark() : mark instanceof Element) return null;
   const node = placeHolder(mark);
   const { pointer, top: was } = place;
   return node &&
     showsContents(node) &&
     !stuckBox(node) &&
-    (pointer ? rests(pointer) : on === focused(readAtom)) &&
+    (pointer ? rests(pointer) : on === focusedNow()) &&
     surfaceOf(node) === place.surface.deref() &&
     place.intent()
     ? { node, on, mark, pointer, was, top: () => placeBox(mark).top }
@@ -219,7 +245,7 @@ const LINE_BLOCKS = Symbol("live blocks of the line");
 const REGION_BAND = Symbol("band of the region in the window");
 const drawnPlace = (place: LiveCut | null | undefined) => {
   const node = place?.node.deref();
-  if (!place || !node?.isConnected || !drawsText(node)) return null;
+  if (!place || !node?.isConnected || !drawsTextInView(node)) return null;
   const top = () => {
     const rect = shownBox(node);
     return rect.top + place.through * rect.height + place.below;
@@ -276,7 +302,7 @@ type Column = NonNullable<ReturnType<typeof columnIn>>;
 const standsIn =
   ({ region, within }: Column, stuck: boolean) =>
   (node: Element) =>
-    under(node, within) &&
+    isWithin(node, within) &&
     !inChrome(node) &&
     !inUi(node) &&
     effectiveScroller(node) === (region ? effectiveScroller(region) : pageScroller) &&
@@ -431,7 +457,7 @@ function pageReading({ bodies }: { bodies: boolean }) {
 const shownAtLine = () => {
   const at = readingAt(pageDocument());
   const node = at && placeHolder(at);
-  if (node && !under(layoutBox(), node)) return node;
+  if (node && !isWithin(layoutBox(), node)) return node;
   const last = lastDrawn(pageDocument());
   if (last && last.getBoundingClientRect().bottom <= readingLine()) return last;
   return node && node !== document.body ? node : null;
@@ -525,7 +551,7 @@ export function sectionsInView() {
     if (!box || !overlaps(box, window)) return false;
     const { left, right, top, bottom } = intersect(box, window);
     const over = elementsAt((left + right) / 2, (top + bottom) / 2).find(ours);
-    return Boolean(over && (under(over, holder) || under(holder, over)));
+    return Boolean(over && (isWithin(over, holder) || isWithin(holder, over)));
   };
   const seesWords = (at: Element) =>
     [...at.childNodes].some(
@@ -560,7 +586,8 @@ export function sectionsInView() {
 function shownInLayer(from: Element) {
   const layer = seenAtRest(from) ? null : nativeLayerHolding(from);
   const box =
-    layer && [...scrollChainOf(from)].find((at) => under(at, layer) && seenAtRest(at));
+    layer &&
+    [...scrollChainOf(from)].find((at) => isWithin(at, layer) && seenAtRest(at));
   const lands = (at: Element) =>
     at.getBoundingClientRect().top >= shownBox(box!).top &&
     seenAtRest(at) &&
@@ -592,7 +619,7 @@ function readerColumn(bounds: Box, body: Element) {
     return holds(bounds, x, y) ? x : null;
   }
   const at = focusInSight();
-  if (!at || !under(at, body)) return null;
+  if (!at || !isWithin(at, body)) return null;
   const rect = shownBox(at);
   return (rect.left + rect.right) / 2;
 }
@@ -770,28 +797,50 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     held &&
     (recentPlaceInput() === "focus" || (typesText(held) && !scrolledSinceFocus(box)));
   const onHeld = byFocus || (held && pointsAt(held));
-  const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
-  const about = byFocus ? subjectOf(held) : null;
+  const control = onHeld
+    ? held
+    : recentPlaceInput() === "pointer"
+      ? underPointer()
+      : null;
+  const subject = byFocus ? subjectOf(held) : null;
+  const body = region?.body ?? pageDocument();
+  const rides = (place: Element | Range) => {
+    const node = placeHolder(place);
+    return (
+      node &&
+      isWithin(node, body) &&
+      !stuckBox(node) &&
+      !closestAcross(node, MARGIN_ROW) &&
+      [...scrollersOf(place)].includes(box)
+    );
+  };
+  const on = focusedNow();
+  const selected =
+    !view.start && !subject && (!control || control === on || !rides(control))
+      ? selectedOn(on)
+      : null;
+  const words =
+    selected && placeBox(selected).top >= boxTop && seenAtRest(selected)
+      ? selected
+      : null;
+  const at = words ? on : control;
+  const about = subject ?? words;
   const mark = about ?? at;
   const currentLocation = mark && placeHolder(mark);
-  const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
   const focusedRecord =
     at &&
     mark &&
     currentLocation &&
-    !stuckBox(currentLocation) &&
-    (!about || seenAtRest(about)) &&
-    [...scrollersOf(mark)].includes(box) &&
-    !closestAcross(currentLocation, MARGIN_ROW) &&
-    under(currentLocation, body) &&
-    !under(currentLocationBody, currentLocation)
+    rides(mark) &&
+    (!subject || seenAtRest(subject)) &&
+    !isWithin(currentLocationBody, currentLocation)
       ? {
           on: sameControl(at),
           mark: mark instanceof Element ? sameControl(mark) : null,
           surface: new WeakRef(surfaceOf(currentLocation)),
           intent: retainUserIntent(onHeld ? { source: at } : {}),
-          pointer: onHeld ? null : pointerAt(),
+          pointer: onHeld || words ? null : pointerAt(),
           top: placeBox(mark).top - boxTop,
         }
       : null;
@@ -873,7 +922,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       view[DRAWN_PLACE] = { node: new WeakRef(node), ...cut };
     }
   }
-  const holdsNamed = named && under(named, currentLocation);
+  const holdsNamed = named && isWithin(named, currentLocation);
   if (focusedRecord && (!holdsNamed || (about && focusedRecord.top >= 0)))
     view[FOCUSED_PLACE] = focusedRecord;
   return view;
@@ -896,7 +945,7 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
   const y = about ? placeBox(about).top : point!.y;
   // The margin beside a passage names nothing in it.
   const names = ({ block }: Line) => {
-    if (!point) return under(at, block) || under(block, at);
+    if (!point) return isWithin(at, block) || isWithin(block, at);
     const { left, right, top, bottom } = placeBox(block);
     return point.x >= left && point.x < right && y >= top && y < bottom;
   };
@@ -946,17 +995,16 @@ const drawnQuote = (view: ReadingPlace) => {
   const segments = targetSegments(
     view.quote ? resolveAnchor({ ...view, quote: view.quote }) : null,
   );
-  const shown = (holder: Element | null) =>
-    drawsText(holder) ||
-    holder?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  return segments.every(({ node }) => shown(renderedParent(node))) ? segments : [];
+  return segments.every(({ node }) => drawsTextInView(renderedParent(node)))
+    ? segments
+    : [];
 };
 // Where a place's content stands now, `was` below the landing edge when it was read: the
 // drawing the edge cut, the passage's drawn words, or what stands for the line's block.
 function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
   const live = (place: LiveCut | null | undefined) => {
     const drawn = drawnPlace(place);
-    return drawn && under(drawn.node, body)
+    return drawn && isWithin(drawn.node, body)
       ? { ...drawn, was: 0, quoted: false }
       : null;
   };
@@ -979,7 +1027,7 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
 function sectionOf(view: ReadingPlace) {
   const section =
     view.element && targetElement(resolveAnchor({ element: view.element }));
-  return section && drawsText(section)
+  return section && drawsTextInView(section)
     ? {
         node: section,
         top: () => shownBox(section).top,
@@ -1050,7 +1098,7 @@ export function restorePlace(
   const box = region ? effectiveScroller(region) : pageScroller;
   const body = region?.body ?? pageDocument();
   const live = focusedPlace(view);
-  const control = live && under(live.node, body) ? live : null;
+  const control = live && isWithin(live.node, body) ? live : null;
   const band = landingBand(box);
   const stood = ({ top, bottom }: { top: number; bottom: number }, was: number) => {
     const from = sameScroller(view, box) ? top : (view[REGION_BAND] ?? top);
@@ -1079,8 +1127,10 @@ export function restorePlace(
     const passage = passageOf(view, body);
     const mark = passage ?? sectionOf(view);
     const fits = rawOffsetFits(view, box);
+    const holder = mark && (isText(mark.node) ? renderedParent(mark.node) : mark.node);
+    if (holder && !drawn(holder)) drawForLanding(holder);
     // A section containing the scroller can't align its contents by its own box.
-    if (mark && (passage || !under(box, mark.node)))
+    if (mark && (passage || !isWithin(box, mark.node)))
       moveScrollerBy(
         box,
         mark.top() - (passage?.quoted ? stood(band, mark.was) : band.top + mark.was),

@@ -6,22 +6,11 @@
  * nothing draws it: the option shows the title its author writes in it, as a group shows
  * the heading written in it. An option without one is named by its words.
  *
- * How it is drawn (single-tree Effect UI):
- * - The group draws its own `<lf-options>`, which holds the settled row, every authored
- *   child from `props.children` directly, as the author wrote it, then what the user
- *   answered in their own words, the field they write it in, and Done. `OptionItem`
- *   (`option-face.ts`) draws each `<lf-option>` with `selected`,
- *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
- *   `OwnAnswer` draws the user's words as a picked one, and `RemovedPick` a pick whose
- *   option the author has since taken out.
- * - `choice` output is reported to `Leaf` (which `WidgetHost` publishes to `Output`),
- *   `--choose` invoker commands arrive through `Leaf`, and `settledOpen` is kept in
- *   `OptionsKept`.
- * - `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers
- *   can't: a click on an option's body, which `aimedAt` tells from one on something
- *   working inside it, and `beforematch` on a collapsed option. It holds nothing: a
- *   click picks where the option's mark is a live checkbox, the one the view draws
- *   while the group takes picks, and `update` decides the rest. */
+ * `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers can't:
+ * a click on an option's body, which `aimedAt` tells from one on something working inside
+ * it, and `beforematch` on a collapsed option. It holds nothing: a click picks where the
+ * option's mark is a live checkbox, the one the view draws while the group takes picks,
+ * and `update` decides the rest. */
 import {
   Atom,
   Command,
@@ -41,7 +30,7 @@ import {
 import {
   aimedAt,
   comparisonChanges,
-  named,
+  contentLabel,
   nameOf,
   phrasing,
   readWork,
@@ -65,7 +54,7 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import type { LfOptions } from "../registry.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
@@ -236,7 +225,7 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
     if (key.children) {
       for (const option of authoredOptionsOf(key.children)) {
         const id = option.attrs.id ?? "";
-        if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
+        if (id && !option.attrs.label?.trim()) labels[id] = contentLabel(get, option);
       }
     }
     return { asking, changes, refs, labels };
@@ -646,7 +635,6 @@ export const Options = Html.component({
     unsent: {
       provider: Draft,
       select: (_model, props) => fieldOf(groupConfig(props)),
-      onChange: (kept) => (kept?.text.trim() ? OptionsMessage.Revealed() : undefined),
     },
     leaf: {
       provider: Leaf,
@@ -906,7 +894,7 @@ export const Options = Html.component({
               ? h.div
                   .key("write")
                   .ref(WriteCell)
-                  .attrs(offerAttributes("div", "lf-options-write"))
+                  .attrs(controlAttributes("div", "lf-options-write"))
                   .attr("part", "cell write")
                   .attr("data-lf-focus-face", "")
                   .attr("hidden", collapsed ? "until-found" : undefined)
@@ -941,11 +929,11 @@ export const Options = Html.component({
             choosable && multiple
               ? h
                   .el("lf-options-done")
-                  .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+                  .attrs(controlAttributes("lf-options-done", "lf-options-done"))
                   .attr("part", "cell done")
                   .attr("hidden", collapsed ? "" : undefined)
                   .children(
-                    actionPress(
+                    buttonView(
                       h,
                       "commit",
                       "lf-done",

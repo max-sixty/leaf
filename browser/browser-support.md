@@ -17,6 +17,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   only the side the selection began on. Before version 161, a row that a widget moves can
   stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
   a shadow tree of its own.
+- **Chrome and Edge on a Mac.** A quote in Arabic is drawn slanted, and so is one in
+  Chinese, Japanese or Korean where the page doesn't name its language.
 - **Firefox.** A paragraph can end on a single word. Comment boxes have no dictation. A
   thread card opened by a click shows no focus ring when you carry on by keyboard. In a
   scaled slide, pins and cards trail the words during a scroll and catch up as it ends.
@@ -462,6 +464,15 @@ slider's focus ring is square there and rounded in Chromium and WebKit (`control
 focus an `<input type="range">` with an outline and a 6px `border-radius`; the gap closes
 once the outline's corners are round.
 
+### Slanted type in Chrome on a Mac
+
+Chrome on a Mac ignores `font-synthesis-style: none` for Arabic, and for Chinese,
+Japanese and Korean in an element with no `lang`. So a quote or a code caption in them is
+drawn slanted, though their type has no italic. Left as it is, since the words stay
+readable. Chrome on Linux draws them upright. Seen on January 2, 2027. Recheck in Chrome
+on a Mac: draw قال المدير in an italic `<p>` with `font-synthesis-style: none`, beside one
+with `font-style: normal`. The gap closes once the two look the same.
+
 ### Pretty line breaking in Firefox
 
 Firefox lacks `text-wrap-style: pretty`, so a paragraph in the reading face can end on
@@ -568,10 +579,11 @@ Firefox, the rule can go.
 
 Firefox doesn't draw a skipped box that a script scrolls into until the next rendering
 update, so a landing computed from its estimated size shows another stretch of a long
-text. Leaf's travel to an anchor draws the box it lands in for the jump
-(`features/anchor-travel.ts`, `drawForLanding`). The first row of a run still moves in
-Firefox and WebKit even then, when the run above it is drawn at another height than its
-estimate; Leaf sizes a text document's runs to their lines, which keeps the two close.
+text. Leaf's travel to an anchor, and its return to a place the user read, draw the box
+they land in for the jump (`readings/landing-scroll.ts`, `drawForLanding`). The first row
+of a run still moves in Firefox and WebKit even then, when the run above it is drawn at
+another height than its estimate; Leaf sizes a text document's runs to their lines, which
+keeps the two close.
 
 Recheck: on a page of 200 undrawn runs of 20 wrapped rows, scroll a row to 150px below
 the window's top and read its place over the next frames; the gap closes once it stays
@@ -662,7 +674,9 @@ padding from buttons.
   `padding-inline: var(--x)` or `border-block-end: 1px solid var(--c)`. The chrome's
   guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules
   for it write the longhands, and ESLint refuses the shorthand in
-  `browser/styles/components/`.
+  `browser/styles/components/`. The guard also covers a button, link, heading, label,
+  `summary` or `details` in the page that wears one of Leaf's classes, so a package's
+  rule for one writes the longhands too.
 - **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
@@ -1072,6 +1086,17 @@ WebKit reveals a match inside `hidden="until-found"` without scrolling to it ([b
 304174](https://webkit.org/b/304174), open on December 21, 2026). This is the published
 bug, not a local reproduction. Recheck Safari's own find on text in a diff file that the
 diff's filter has folded away.
+
+### Find-in-page and a skipped child of a disclosure in WebKit
+
+`window.find` in WebKit 27.2 selects a match in a `content-visibility: auto` box it is
+skipping, but doesn't scroll to it where the box is an open `<details>`'s own child.
+Any box between the two mends it, so a diff skips each file's `code` rather than the
+`pre` its disclosure holds (`packages/diff/styles/diff-drawn.css`). Safari's own find bar
+hasn't been tried. Recheck: on a page of 60 paragraphs, then a `<details open>` holding
+a `<pre>` of 200 rows with `content-visibility: auto` and
+`contain-intrinsic-block-size: 4000px`, find the text of row 180 and read `scrollY`; the
+gap closes once it isn't 0.
 
 ### State-preserving content reordering
 

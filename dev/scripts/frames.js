@@ -14,7 +14,7 @@
  * `lfFrames.count()` says how many readings stand, `lfFrames.inputs()` how many inputs
  * the page has handled, which a reader takes before each of its own so a frame belongs
  * to the input whose events it has seen, and `lfFrames.end()` stops and returns the
- * readings.
+ * readings. `lfFrames.each(read)` calls a reader that keeps its own, beside that one.
  */
 (() => {
   let inputs = 0;
@@ -27,34 +27,45 @@
     "pointerup",
   ])
     addEventListener(type, () => inputs++, { capture: true, passive: true });
-  /** @type {{frames: object[]} | null} */
+  /** Calls `read(at, inputs)` after each frame, until the function it returns is called.
+   * @param {(at: number, inputs: number) => void} read */
+  const each = (read) => {
+    let on = true;
+    const channel = new MessageChannel();
+    /** @type {number | null} */
+    let first = null;
+    channel.port1.onmessage = ({ data: [at, seen] }) => {
+      if (on && seen === inputs) read(at, seen);
+    };
+    /** @param {number} time */
+    const frame = (time) => {
+      if (!on) return;
+      first ??= time;
+      channel.port2.postMessage([Math.round(time - first), inputs]);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return () => {
+      on = false;
+    };
+  };
+  /** @type {{frames: object[], stop: () => void} | null} */
   let recording = null;
   window.lfFrames = {
+    each,
     /** @param {() => unknown} read */
     begin(read) {
+      recording?.stop();
       /** @type {object[]} */
       const frames = [];
-      const channel = new MessageChannel();
-      /** @type {number | null} */
-      let first = null;
-      recording = { frames };
-      channel.port1.onmessage = ({ data: [at, seen] }) => {
-        if (seen !== inputs) return;
-        frames.push({ at, inputs, read: read() });
-      };
-      /** @param {number} time */
-      const frame = (time) => {
-        if (recording?.frames !== frames) return;
-        first ??= time;
-        channel.port2.postMessage([Math.round(time - first), inputs]);
-        requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
+      const stop = each((at, seen) => frames.push({ at, inputs: seen, read: read() }));
+      recording = { frames, stop };
     },
     count: () => recording?.frames.length ?? 0,
     inputs: () => inputs,
     end() {
       const frames = recording?.frames ?? [];
+      recording?.stop();
       recording = null;
       return frames;
     },

@@ -22,6 +22,7 @@
    action claims the slot. The maintainer chose visible-focus `c` plus the panel hint so
    `c` never silently targets an unmarked control. Focus scrolled out of sight leaves `c`
    on the page (`focusedPlace`). */
+import { spell } from "../../dom/keyboard/bindings.js";
 import {
   Atom,
   AtomRegistry,
@@ -40,7 +41,7 @@ import { focused, shownFocus } from "../../dom/focus.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
@@ -166,7 +167,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
   const continues =
     threadId &&
     (!here ||
-      (target && under(target, heldQuestion(get) ?? here.element)) ||
+      (target && isWithin(target, heldQuestion(get) ?? here.element)) ||
       sameAnchor(threadNamed(threadId, get(threadStateAtom))?.anchor, here.anchor));
   // A captured passage outranks the focus it preceded, but a kept draft is not a current
   // target: once the user lands elsewhere, Comment names that new place. The element
@@ -406,7 +407,7 @@ type Shown = { box: Element | null; label: string };
 const shownFrom = weakFamily((here: Here) =>
   Atom.make((get): Shown => ({
     box: get(reachFrom(here)).box,
-    label: commentKeys(get).join(" "),
+    label: commentKeys(get).map(spell).join(" "),
   })).pipe(Atom.withEquality<Shown>((a, b) => a.box === b.box && a.label === b.label)),
 );
 /** What shows where `c` goes, for as long as a live page stands: the key on the box it

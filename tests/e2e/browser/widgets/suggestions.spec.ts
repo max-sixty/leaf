@@ -599,7 +599,7 @@ test("a press on a change that answered a comment lands", async ({ page, serve }
   await expect.poll(() => readDecisions(served)).toEqual([["sug-firm", "accept"]]);
 });
 
-test("a settled deletion keeps Undo on the containing passage", async ({
+test("a settled deletion keeps Undo and its work where its words stood", async ({
   isolatedSession,
   page,
   serve,
@@ -611,7 +611,7 @@ test("a settled deletion keeps Undo on the containing passage", async ({
     marginBtn(page, "sug-delete", "accept").click(),
   );
   await expect(page.locator("#sug-delete")).toBeHidden();
-  const passage = rowFor(page, "delete");
+  const passage = rowFor(page, "sug-delete");
   const undoBtn = passage.getByRole("button", {
     name: "Undo accepting the suggested deletion: Check the thermostat every Sunday.",
     exact: true,
@@ -638,8 +638,8 @@ test("a settled deletion keeps Undo on the containing passage", async ({
   await expect(undoBtn).toHaveAttribute("data-lf-agent-workflow", "working");
   await expect(undoBtn).toHaveAttribute("aria-description", /removing the reminder/);
 
-  // Once the decision's receipt ends, an own task opened on the suggestion also lands on
-  // the passage rather than the hidden empty suggestion.
+  // Once the decision's receipt ends, an own task opened on the suggestion stands there
+  // too.
   await served.run(["task", "status", served.pageDir, moveId, "done"]);
   await told(page);
   await expect(undoBtn).not.toHaveAttribute("data-lf-agent-workflow", /.*/);
@@ -660,6 +660,58 @@ test("a settled deletion keeps Undo on the containing passage", async ({
   await expect(ownTask).toBeVisible();
   await expect(ownTask).toHaveAttribute("title", "On it · Check porch circuit");
 });
+
+// A decision can leave a suggestion with no words. Each keeps the place its words had, so
+// several in one paragraph or section stand apart and none sends the user to the top.
+test(
+  "changes that leave no words keep the user and Undo where they were decided",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const filler = (at: string) =>
+      Array.from(
+        { length: 12 },
+        (_, n) =>
+          `<p id="${at}-${n}">The supplier keeps a record of delivery ${n}.</p>`,
+      ).join("");
+    const cut = (id: string, words: string) =>
+      `<lf-suggestion id="${id}"><lf-old>${words}</lf-old></lf-suggestion>`;
+    const added = (id: string, words: string) =>
+      `<lf-suggestion id="${id}"><lf-new>${words}</lf-new></lf-suggestion>`;
+    const served = await serve(
+      leafPage(
+        "cuts",
+        `<h1 id="h">Terms</h1>${filler("before")}
+<p id="inline">${cut("cut-word", "Importantly, ")}the price holds. ${cut("cut-phrase", "It is worth noting that ")}it may rise${added("new-phrase", " by 5%")} once${added("new-word", " in April")}.</p>
+${cut("cut-first", "<p>The first paragraph to cut.</p>")}${filler("between")}
+${cut("cut-second", "<p>The second paragraph to cut.</p>")}
+${added("new-first", "<p>The first paragraph offered.</p>")}<p id="apart">Apart.</p>
+${added("new-second", "<p>The second paragraph offered.</p>")}${filler("after")}`,
+      ),
+    );
+    await openPage(page, served.url);
+    for (const [id, key] of [
+      ["cut-word", "accept"],
+      ["cut-phrase", "accept"],
+      ["new-phrase", "reject"],
+      ["new-word", "reject"],
+      ["cut-first", "accept"],
+      ["cut-second", "accept"],
+      ["new-first", "reject"],
+      ["new-second", "reject"],
+    ] as const) {
+      const button = marginBtn(page, id, key);
+      await button.scrollIntoViewIfNeeded();
+      const stood = await boxOf(button);
+      const scrolled = await page.evaluate(() => scrollY);
+      await sending(page, `the decision on ${id}`, () => button.click());
+      const undoBtn = marginBtn(page, id, "undo");
+      await expect(undoBtn).toBeFocused();
+      await marginsLaidOut(page);
+      expect(await page.evaluate(() => scrollY), id).toBe(scrolled);
+      expectNear((await boxOf(undoBtn)).y, stood.y, 40);
+    }
+  },
+);
 
 test("a deletion decided with pins hidden reveals the pin Undo moved to", async ({
   page,
@@ -919,3 +971,91 @@ test(
     await expect(old).toBeVisible();
   },
 );
+
+// Pressed by where it stands, an answer beside another change decides that one.
+test(
+  "a suggestion made on commented words takes the place level with them",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const post = (price: string, notice: string) =>
+      leafPage(
+        "Price",
+        `<h1>Price</h1><p id="price">The yearly price is ${price}.</p><p id="notice">We give ${notice}.</p><p>After.</p>`,
+      );
+    const change = (id: string, was: string, now: string) =>
+      `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+    const served = await serve(post("£100", "60 days"));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openPage(page, served.baseUrl);
+    for (const quote of ["yearly", "price", "£100"])
+      await appendComment(served, `About ${quote}`, {
+        anchor: { element: "price", quote },
+      });
+    await told(page);
+    await expect(rowFor(page, "price")).not.toHaveCount(0);
+    await served.publish(
+      2,
+      post(change("a", "£100", "£120"), change("b", "60 days", "90 days")),
+      "Suggested",
+    );
+    await told(page);
+    await marginsLaidOut(page);
+    for (const id of ["a", "b"]) {
+      const reject = rowFor(page, id).locator('[data-lf-margin-entry-key="reject"]');
+      await expect(reject).toBeVisible();
+      const [pin, words] = [
+        await boxOf(reject),
+        await boxOf(page.locator(`#${id} lf-new`)),
+      ];
+      expectNear(pin.y + pin.height / 2, words.y + words.height / 2, 10);
+      await reject.hover();
+      await expect(
+        page.getByText(
+          id === "a" ? "Reject · £100 → £120" : "Reject · 60 days → 90 days",
+        ),
+      ).toBeVisible();
+    }
+  },
+);
+
+for (const width of [1200, 960])
+  test(
+    `refusing an added paragraph, and undoing that, leaves each pair level with its words (${width}px)`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const change = (id: string, was: string, now: string) =>
+        `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+      const served = await serve(
+        leafPage(
+          "Terms",
+          `<h1>Terms</h1><lf-suggestion id="title"><lf-new><p>Title passes on delivery.</p></lf-new></lf-suggestion><p>Ship by ${change("ship", "truck", "rail")}.</p><p>Pay within ${change("pay", "ten", "five")} days.</p><p>The fee is ${change("fee", "$20", "$30")}.</p>`,
+        ),
+      );
+      const control = (id: string, key: string) =>
+        rowFor(page, id).locator(`[data-lf-margin-entry-key="${key}"]`);
+      const expectLevel = async (ids: readonly string[]) => {
+        await rendered(page);
+        await marginsLaidOut(page);
+        for (const id of ids) {
+          const pin = await boxOf(control(id, "accept"));
+          const words = await boxOf(page.locator(`#${id} lf-new`));
+          expectNear(pin.y + pin.height / 2, words.y + words.height / 2, 10);
+        }
+      };
+      await page.setViewportSize({ width, height: 800 });
+      await openPage(page, served.url);
+      await marginsLaidOut(page);
+
+      await control("title", "reject").click();
+      await expect(control("title", "undo")).toBeFocused();
+      await expect(page.locator("#title lf-new")).toBeHidden();
+      await expectLevel(["ship", "pay", "fee"]);
+
+      await control("pay", "accept").click();
+      await expect(control("pay", "undo")).toBeFocused();
+      await control("title", "undo").click();
+      await expect(control("title", "accept")).toBeFocused();
+      await expect(page.locator("#title lf-new")).toBeVisible();
+      await expectLevel(["title", "ship", "fee"]);
+    },
+  );

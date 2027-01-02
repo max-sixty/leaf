@@ -83,7 +83,7 @@ import {
   workflowWord,
 } from "../records/thread/workflow.js";
 import { agentText, inlineWords, leafText } from "../base/voice.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
@@ -592,7 +592,7 @@ export function createAnnotationInventory({
     // undefined for any other thread.
     const partRank = ({ anchor }: ThreadRecord, element: Element) => {
       if (!anchor?.part || element === target) return undefined;
-      if (under(place, element)) return 3;
+      if (isWithin(place, element)) return 3;
       if (place !== target) return null;
       if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
       return standsOn === anchor.part ? 3 : null;
@@ -606,7 +606,7 @@ export function createAnnotationInventory({
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
       if (part === null) continue;
       const point = livePoint(target, placement.point);
-      const rank = part ?? (!point ? 1 : under(place, point) ? 2 : 0);
+      const rank = part ?? (!point ? 1 : isWithin(place, point) ? 2 : 0);
       if (best && point === best.point && rank === best.rank) {
         best.ids.push(thread.id);
         continue;
@@ -786,14 +786,11 @@ export function createAnnotationInventory({
       });
     }
 
-    const contributedTarget = new Map<Element, Element>();
-    for (const offered of contributionEntries()) {
-      const node = offered.target();
-      if (!node?.isConnected || inChrome(node)) continue;
-      const source = offered.source();
-      if (source) contributedTarget.set(source, node);
-      if (!contributedTarget.has(node)) contributedTarget.set(node, node);
-    }
+    const contributed = new Set(
+      [...contributionEntries()]
+        .map(({ target }) => target)
+        .filter((target) => target.isConnected && !inChrome(target)),
+    );
     const { projection } = reading;
     const activityAlreadyShown = new Set();
     const acknowledged = new Set();
@@ -804,7 +801,7 @@ export function createAnnotationInventory({
         ? reading.work.byId.get(`widget:${entry.unit}`)
         : null;
       const target =
-        (widgetTarget ? contributedTarget.get(widgetTarget) : null) ??
+        (widgetTarget && contributed.has(widgetTarget) ? widgetTarget : null) ??
         (question ? questionPlace(question, reading.work, null, get).node : null) ??
         widgetTarget;
       if (!target) continue;
@@ -942,9 +939,7 @@ export function createAnnotationInventory({
       )
         continue;
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
-      const subjectTarget = byId(subject.id);
-      const target =
-        (subjectTarget ? contributedTarget.get(subjectTarget) : null) ?? subjectTarget;
+      const target = byId(subject.id);
       // The start on it, standing or stopped.
       const lineText = task.start?.text ?? null;
       const title = task.prompt.text ?? "";
@@ -974,8 +969,8 @@ export function createAnnotationInventory({
     }
 
     for (const offered of contributionEntries()) {
-      const target = offered.target();
-      if (!target?.isConnected || inChrome(target)) continue;
+      const { target } = offered;
+      if (!target.isConnected || inChrome(target)) continue;
       const group = groupFor(collecting, target);
       if (group.offers.some((candidate) => candidate.key === offered.key))
         throw new TypeError(

@@ -30,7 +30,7 @@ import {
   turnAnswers,
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
-import { type EventRecord, readPageLog } from "../records/events";
+import { type EventRecord, type PageLog, readPageLog } from "../records/events";
 import type { OwnTaskRecord } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { renewLayer } from "../pages/renewal";
@@ -111,7 +111,19 @@ export const stopContinues = (
   return newlyOwed || (needsAttention && !options.repeated);
 };
 
+/** A page's log, and the user's updates on it that its session hasn't been handed. */
+interface PageInput {
+  readonly log: PageLog;
+  readonly pending: ReadonlyArray<EventRecord>;
+}
+
 export interface HookTransportService {
+  /** What waits on a page for the session, or `null` where the session doesn't hold the
+   *  page or the page can't be read. */
+  readonly pageInput: (
+    pageDir: string,
+    sessionId: string,
+  ) => Effect.Effect<PageInput | null, LockedRecordError>;
   readonly newInput: (sessionId: string) => Effect.Effect<boolean, LockedRecordError>;
   readonly stepWaits: (sessionId: string) => Effect.Effect<boolean, LockedRecordError>;
   readonly readPlans: (
@@ -199,24 +211,29 @@ export class HookTransport extends Context.Service<
       const presence = yield* Presence;
       const delivery = yield* Delivery;
 
+      const pageInput: HookTransportService["pageInput"] = Effect.fn(
+        "HookTransport.pageInput",
+      )(
+        function* (pageDir, sessionId) {
+          const log = yield* readPageLog(pageDir);
+          if (log === undefined) return null;
+          const holder = yield* claims.holder(log.pageDir);
+          if (holder === null || holder.claim.id !== sessionId) return null;
+          return {
+            log,
+            pending: yield* delivery.deliverable(log, { received: false }),
+          };
+        },
+        Effect.catchTag(["RefusedError", "PlatformError"], () => Effect.succeed(null)),
+        provide,
+      );
+
       const newInput: HookTransportService["newInput"] = Effect.fn(
         "HookTransport.newInput",
       )(function* (sessionId) {
         const held = yield* claims.held(sessionId);
-        for (const resolved of held) {
-          const has = yield* Effect.gen(function* () {
-            const log = yield* readPageLog(resolved.claim.page);
-            if (log === undefined) return false;
-            const holder = yield* claims.holder(log.pageDir);
-            if (holder === null || holder.claim.id !== sessionId) return false;
-            const pending = yield* delivery.deliverable(log, { received: false });
-            return pending.length > 0;
-          }).pipe(
-            Effect.catchTag(["RefusedError", "PlatformError"], () =>
-              Effect.succeed(false),
-            ),
-          );
-          if (has) return true;
+        for (const { claim } of held) {
+          if ((yield* pageInput(claim.page, sessionId))?.pending.length) return true;
         }
         return false;
       }, provide);
@@ -524,6 +541,7 @@ export class HookTransport extends Context.Service<
           trailing: ReadonlyArray<string>,
           expected: SessionLifecycle,
           remaining: Effect.Effect<Duration.Duration>,
+          printed: boolean,
         ) {
           const spec = harnesses.specFor(harness.name);
           const candidate = [inlineContext(payload), ...trailing].join("\n");
@@ -532,7 +550,9 @@ export class HookTransport extends Context.Service<
           let reason: string | undefined;
           let omitted: Array<string> = [];
 
-          if (!fitsHookContext(harness.name, candidate)) {
+          if (printed) {
+            reason = "printed";
+          } else if (!fitsHookContext(harness.name, candidate)) {
             reason = "context_limit";
           } else if (Duration.isZero(yield* remaining)) {
             reason = "deadline";
@@ -653,7 +673,7 @@ export class HookTransport extends Context.Service<
 
         const spec = harnesses.specFor(harness.name);
         let through: Readonly<Record<string, number>> = {};
-        if (expected !== null && (boundary || prompted || (repeated && spec.adapter))) {
+        if (expected !== null && (boundary || prompted || spec.adapter)) {
           const tId = turnIdOf(expected);
           const tOpen = turnOpenedOf(expected);
           if (tId !== null && tOpen !== null) {
@@ -662,11 +682,20 @@ export class HookTransport extends Context.Service<
           }
         }
 
+        // Codex prints all that Stop hands the turn, over the answer the user is reading.
+        // So where its adapter watches the page, that starts the next turn with what came
+        // meanwhile, and Stop hands over anything else as a pointer: one the turn never
+        // read, and input that no adapter would carry.
+        const printed =
+          event === "Stop" &&
+          plans.some((plan) => harnesses.specFor(plan.harness.name).adapter);
         const batches: Array<DeliveryBatch> = [];
         for (const plan of plans) {
           if (plan.batch === null || watches) continue;
           const cut = through[plan.page] ?? 0;
-          if (plan.pending.some((item) => item.seq <= cut)) continue;
+          const pointed = plan.pending.some((item) => item.seq <= cut);
+          if (pointed ? event !== "Stop" || repeated : printed && plan.watched)
+            continue;
           batches.push(plan.batch);
         }
 
@@ -710,6 +739,7 @@ export class HookTransport extends Context.Service<
             attention,
             expected,
             remaining,
+            printed,
           );
         } else if (attention.length > 0) {
           message = attention.join("\n");
@@ -741,6 +771,7 @@ export class HookTransport extends Context.Service<
       }, provide);
 
       return HookTransport.of({
+        pageInput,
         newInput,
         stepWaits,
         readPlans,

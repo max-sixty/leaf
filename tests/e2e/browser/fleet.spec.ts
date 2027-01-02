@@ -368,7 +368,9 @@ test("a page's row holds its marks still as its menu button shows", async ({
     const row = page.locator('lf-fleet [data-lf-fleet-row="beneath"]', {
       hasText: title,
     });
-    const parts = row.locator(".lf-fleet-row-main > *");
+    const parts = row.locator(
+      ".lf-fleet-row :is(.lf-fleet-row-main, .lf-fleet-row-end) > *",
+    );
     const more = row.getByRole("button", { name: `Details and actions for ${title}` });
     await expect(row).toBeVisible();
     const stood = await boxes(parts);
@@ -881,7 +883,9 @@ test(
     await page.locator(".lf-fleet-thread").tap();
     await expect(page.locator(".lf-fleet-log")).toBeVisible();
     await shows();
-    // Leaf's icon stands on the pretend keyboard, which rises by no input of theirs.
+    // Leaf's icon and the chat stand on the pretend keyboard, which moves by no input of
+    // theirs.
+    await rendered(page);
     drainBrowserErrors(page, { code: "moved-without-input" });
   },
 );
@@ -1397,7 +1401,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   const worker15 = page.locator("lf-fleet .lf-fleet-row-shell", {
     hasText: "Worker 15",
   });
-  await worker15.scrollIntoViewIfNeeded();
+  await worker15.evaluate((row) => row.scrollIntoView({ block: "center" }));
   await rendered(page);
 
   const listTop = (await list.boundingBox())!.y;

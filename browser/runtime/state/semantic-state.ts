@@ -54,6 +54,9 @@ export const reachAtom = reachPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
 export const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
+// Whether something the user did is waiting to send: the server can't be reached, or it
+// has left a send unanswered for two seconds.
+export const unsentAtom = selectPart((root) => root.effective.unsent).atom;
 // The page's recent history and stamped versions as widgets read them
 // (`PageHistory`, /runtime/leaf.js).
 const history = selectPart((root) => ({

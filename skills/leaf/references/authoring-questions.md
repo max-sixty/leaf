@@ -47,7 +47,7 @@ multiple picks only when picks interact.
 
 Keep a question open until the user answers or withdraws it, or until it becomes moot
 (then explain why). Retire a widget by removing it or adding `settled` (the log preserves
-any prior answer); mark it `invalidated` to ask again (`authoring-revisions.md`).
+any prior answer). To ask an answered question again, follow the registry's `$invalidated`.
 
 ## On the page
 
@@ -92,5 +92,4 @@ action, naming the exact action in the heading and what it covers in the prose:
 ```
 
 The answer persists across revisions and published versions. If the action or its evidence
-changes enough to void it, explain what changed and mark the widget or picked option
-`invalidated` before asking again (`$invalidated`).
+changes enough to void it, ask again (`$invalidated`).

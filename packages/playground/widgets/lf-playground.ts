@@ -1412,7 +1412,7 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
-        const observer = sizeObserver(measure);
+        const observer = sizeObserver(() => nextRender(measure));
         observer.observe(deck);
         if (foot) observer.observe(foot);
         return () => observer.disconnect();

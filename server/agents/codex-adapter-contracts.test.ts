@@ -1263,6 +1263,8 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           );
           yield* t.rollout.completed("user-turn");
           assert.isTrue(yield* t.adapterStep());
+          yield* t.begin("queued-turn", deliveryPointerXml(t.queued.at(-1)!));
+          yield* delivery.cmdDeliveryRead(t.queued.at(-1)!);
           yield* threadSvc.postReply(
             t.pageDir,
             { parent: asked.id, responds: asked.id },

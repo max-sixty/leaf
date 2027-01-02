@@ -615,13 +615,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             { concurrency: "unbounded" },
           );
 
+        const now = yield* DateTime.now;
         const wake =
           active !== null && active.session !== null
-            ? (unansweredWake(active.session, sessionState, liveTurn) ?? null)
+            ? (unansweredWake(active.session, sessionState, liveTurn, now) ?? null)
             : null;
         const opening =
-          active !== null &&
-          wakeOpening(active.session, sessionState, yield* DateTime.now);
+          active !== null && wakeOpening(active.session, sessionState, liveTurn, now);
         // A retry of a wake that failed has yet to show it can start the session.
         const failed =
           active !== null &&
@@ -630,11 +630,17 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             turnEnding(active.session),
           );
 
+        let servedTurn: LiveTurn | null = null;
+        if (liveTurn !== null) {
+          const { starting: _starting, ...turn } = liveTurn;
+          servedTurn = turn;
+        }
+
         return {
           listening,
           unanswered_wake: wake,
           session_alive: resolved !== null ? active !== null : null,
-          live_turn: liveTurn,
+          live_turn: servedTurn,
           doing,
           held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,

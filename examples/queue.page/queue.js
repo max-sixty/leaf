@@ -37,7 +37,9 @@ function settings() {
 function time(ms) {
   if (ms < 10) return `${ms.toFixed(1)} ms`;
   if (ms < 999.5) return `${Math.round(ms)} ms`;
-  return `${(ms / 1000).toFixed(ms < 9950 ? 1 : 0)} s`;
+  // Whole milliseconds first: 1,249.999… ms is 1.3 s, as 1,250 is.
+  const tenths = Math.round(Math.round(ms) / 100);
+  return tenths < 100 ? `${(tenths / 10).toFixed(1)} s` : `${Math.round(ms / 1000)} s`;
 }
 const times = (x) => `${x < 10 ? x.toFixed(1) : Math.round(x)}×`;
 const count = (n) => (n < 10 ? n.toFixed(1) : String(Math.round(n)));

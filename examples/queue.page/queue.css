@@ -469,10 +469,6 @@ output,
     margin-left: calc(10% - 22px);
     width: calc(86% + 44px);
   }
-  /* The track ends where the handle's centre does, inside the text's edge. */
-  #load::-webkit-slider-runnable-track {
-    margin-inline: 22px;
-  }
   #load::-webkit-slider-thumb {
     width: 44px;
     height: 44px;

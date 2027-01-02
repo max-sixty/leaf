@@ -55,6 +55,7 @@ interface ReferenceWindow extends Window {
   __nextCommandFirstKey?: Element | null;
   cancelled?: number;
   pushed?: boolean;
+  __taken?: [string, boolean][];
 }
 
 async function recordingControl(page: Page): Promise<void> {
@@ -142,6 +143,48 @@ test("first keyboard opening wires close, tab stops, and disabled browser option
     await expect(reference).toBeHidden();
   });
 });
+
+for (const [name, open] of [
+  ["Keyboard shortcuts", (page: Page) => page.keyboard.press("?")],
+  [
+    "About this page",
+    async (page: Page) => (await panelControl(page, "about")).click(),
+  ],
+] as const)
+  test(
+    `a scroll key leaves the page behind ${name} still`,
+    { tag: ["@webkit", "@firefox"] },
+    async ({ page, serve }) => {
+      const served = await serve(LONG_PAGE);
+      await openPage(page, served.url);
+      await open(page);
+      const dialog = page.getByRole("dialog", { name, exact: true });
+      await expect(dialog).toBeVisible();
+      // The browser starts its scroll some frames after the key, so what says that none
+      // will follow is that the key was taken from it.
+      await page.evaluate(() => {
+        const taken: [string, boolean][] = [];
+        (window as ReferenceWindow).__taken = taken;
+        window.addEventListener(
+          "keydown",
+          (event) => setTimeout(() => taken.push([event.key, event.defaultPrevented])),
+          { capture: true },
+        );
+      });
+      await page.keyboard.press("PageDown");
+      await dialog.getByRole("button", { name: `Close ${name}` }).focus();
+      await page.keyboard.press("PageDown");
+      await page.keyboard.press("End");
+      await expect
+        .poll(() => page.evaluate(() => (window as ReferenceWindow).__taken))
+        .toEqual([
+          ["PageDown", true],
+          ["PageDown", true],
+          ["End", true],
+        ]);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    },
+  );
 
 test("the reference keeps its complete keyboard layer", async ({ page, serve }) => {
   const served = await serve(CONTROL_LABEL_PAGE);

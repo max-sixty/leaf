@@ -98,8 +98,8 @@ const PRESS_SELECTORS = [
 ];
 // Code-copy (`<pre>`) and zoomable images (`<img>`) claim a mechanical tab stop
 // (`lentReachStop`, base/page-paint.js). That stop does not turn its content into an authored
-// interactive region. A tab panel's stop lets the reader reach and scroll its contents;
-// the panel itself has no press to protect from a thread mark inside those contents.
+// interactive region, and neither does a tab panel's, which lets the reader reach and
+// scroll its contents.
 const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}]):not([role='tabpanel'])`;
 const REGION_SELECTORS = [
   TAB_STOP_REGION,

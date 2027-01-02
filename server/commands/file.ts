@@ -60,7 +60,7 @@ const fileBindCommand = resultCommand(
     "Show a file live, or link it; `data set` stores a copy.",
   ),
   Command.withDescription(
-    'Show the text file at PATH, with every later change to it, in the elements on the page that name the source ID, as in `source="ID"`. A file of any kind, such as a Word document, downloads as it stands on disk, under its own name, from a link to `/files/ID`.\n\n' +
+    'Show the text file at PATH, with every later change to it, in the elements on the page that name the source ID, as in `source="ID"`. A link to `/files/ID` downloads the file as it stands on disk, under its own name. That is all the page can do with a file that is not text, such as a Word document.\n\n' +
       "An element that takes JSON, or whose text must stay as it is now, needs a copy from `leaf data set` instead. An editor widget on the page can write the file.",
   ),
 );

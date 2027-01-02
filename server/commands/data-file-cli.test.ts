@@ -541,12 +541,12 @@ describe("commands/data and commands/file CLI", () => {
           const ownRec = yield* FILE_BINDINGS_RECORD.read(
             pathService.join(pageDir, FILE_BINDINGS_FILE),
           );
-          assert.strictEqual(ownRec?.bindings["values"], "notes/plan.md");
+          assert.strictEqual(ownRec?.bindings["values"]?.path, "notes/plan.md");
           const hostRec = yield* FILE_BINDINGS_RECORD.read(
             yield* hostBindingsPath(pageDir),
           );
           assert.isUndefined(hostRec?.bindings["values"]);
-          assert.strictEqual(hostRec?.bindings["runbook"], runbookFile);
+          assert.strictEqual(hostRec?.bindings["runbook"]?.path, runbookFile);
 
           // Read & save work through existing FileBindings service.
           const snap = yield* readFile(pageDir, "values");

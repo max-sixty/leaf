@@ -21,7 +21,7 @@ import {
   keptInteractionEntries,
 } from "../records/observations";
 import { observeReader } from "../records/reader";
-import { boundPaths, readFile, readShown, saveFile } from "../source/file-bindings";
+import { boundPaths, linkedFile, readFile, saveFile } from "../source/file-bindings";
 import { readPageHistory } from "../source/page-history";
 import { readTurns } from "../records/turns";
 import { pageWork } from "../records/workflows";
@@ -476,7 +476,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       ),
     );
 
-    // A file the bound file names by a path from its folder, as a README names its
+    // A file that a bound text file names by a path from its folder, as a README names its
     // pictures. Code the page runs reads any file the user can this way, through the
     // page's key, so a sample and the website's container answer none. The maintainer
     // chose to state that reach over bounding it at the repository holding the bound
@@ -494,23 +494,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (ctx.isSample || !ctx.keyed || !ctx.source.readsFiles)
           return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
-        const boundPath = (yield* boundPaths(ctx.source.pageDir)).get(binding);
-        if (boundPath === undefined) return yield* notFound;
+        if (!(yield* boundPaths(ctx.source.pageDir)).has(binding))
+          return yield* notFound;
+        const bound = yield* linkedFile(ctx.source.pageDir, binding);
+        if (bound === undefined) return yield* notFound;
         const pathService = yield* Path.Path;
-        const canonicalBound = yield* canonicalPath(boundPath).pipe(
-          Effect.catchIf(isAbsentError, () => Effect.undefined),
-        );
-        if (canonicalBound === undefined) return yield* notFound;
-        // Only text names files. One bound to be downloaded, such as a Word document,
-        // opens the way to nothing else.
-        const isText = yield* readShown(ctx.source.pageDir, boundPath, "").pipe(
-          Effect.as(true),
-          Effect.catchTag("FileBindingError", ({ access }) => Effect.succeed(access)),
-        );
-        if (!isText) return yield* notFound;
         const rel = ctx.requestUrl.searchParams.get("path") ?? "";
         const canonicalCandidate = yield* canonicalPath(
-          pathService.resolve(pathService.dirname(canonicalBound), rel),
+          pathService.resolve(pathService.dirname(bound), rel),
         ).pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
         if (canonicalCandidate === undefined) return yield* notFound;
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(
@@ -519,7 +510,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const { pageDir } = ctx.source;
         const inState = (target: string) =>
           stateRoot.length > 0 && isWithinDir(target, stateRoot);
-        const reachable = isWithinDir(canonicalBound, pageDir)
+        const reachable = isWithinDir(bound, pageDir)
           ? isWithinDir(canonicalCandidate, pageDir) &&
             (inState(pageDir) || !inState(canonicalCandidate))
           : !inState(canonicalCandidate);
@@ -539,16 +530,13 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         const name = (yield* HttpRouter.params)["name"] ?? "";
-        const bound =
+        const file =
           ctx.keyed && !ctx.isSample && ctx.source.writable
-            ? (yield* boundPaths(ctx.source.pageDir)).get(name)
+            ? yield* linkedFile(ctx.source.pageDir, name)
             : undefined;
-        if (bound === undefined) return yield* servePageFile(`/page/files/${name}`);
-        // A link put at the path since the bind leads to a file nobody bound.
-        const canonical = yield* canonicalPath(bound).pipe(
-          Effect.catchIf(isAbsentError, () => Effect.undefined),
-        );
-        return canonical === bound ? yield* boundFileResponse(bound) : yield* notFound;
+        return file === undefined
+          ? yield* servePageFile(`/page/files/${name}`)
+          : yield* boundFileResponse(file);
       }),
     );
 

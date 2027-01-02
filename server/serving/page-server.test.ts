@@ -191,7 +191,9 @@ const bindNote = Effect.fnUntraced(function* (pageDir: string, tempRoot: string)
   const note = pathService.join(tempRoot, "notes.md");
   yield* fs.writeFileString(note, "# Note\n");
   yield* fs.writeFileString(pathService.join(tempRoot, "tool.py"), "print(1)\n");
-  const bindings = { bindings: { note: yield* canonicalPath(note) } };
+  const bindings = {
+    bindings: { note: { path: yield* canonicalPath(note), text: true } },
+  };
   const granted = yield* hostBindingsPath(pageDir);
   yield* fs.makeDirectory(pathService.dirname(granted), { recursive: true });
   yield* FILE_BINDINGS_RECORD.write(granted, bindings);
@@ -260,10 +262,10 @@ it.layer(PageServerTestLayer, {
         });
         yield* FILE_BINDINGS_RECORD.write(
           pathService.join(pageDir, FILE_BINDINGS_FILE),
-          { bindings: { note: canonNotePath } },
+          { bindings: { note: { path: canonNotePath, text: true } } },
         );
         yield* FILE_BINDINGS_RECORD.write(bindingsPath, {
-          bindings: { note: canonNotePath },
+          bindings: { note: { path: canonNotePath, text: true } },
         });
 
         const server = yield* openPageApp({ pageDir }).pipe(Effect.provide(overrides));
@@ -1268,7 +1270,9 @@ it.layer(PageServerTestLayer, {
           recursive: true,
         });
         for (const at of [pathService.join(pageDir, FILE_BINDINGS_FILE), bindingsPath])
-          yield* FILE_BINDINGS_RECORD.write(at, { bindings: { notes } });
+          yield* FILE_BINDINGS_RECORD.write(at, {
+            bindings: { notes: { path: notes, text: true } },
+          });
         yield* fs.writeFileString(notes, "Before\n");
         const server = yield* openPageApp({ pageDir }).pipe(
           Effect.provide(trackTurnEntry),
@@ -1565,10 +1569,10 @@ it.layer(PageServerTestLayer, {
         });
         yield* FILE_BINDINGS_RECORD.write(
           pathService.join(pageDir, FILE_BINDINGS_FILE),
-          { bindings: { note: canonNotePath } },
+          { bindings: { note: { path: canonNotePath, text: true } } },
         );
         yield* FILE_BINDINGS_RECORD.write(bindingsPath, {
-          bindings: { note: canonNotePath },
+          bindings: { note: { path: canonNotePath, text: true } },
         });
 
         const server = yield* startPageServer({ pageDir });
@@ -2037,12 +2041,17 @@ it.layer(PageServerTestLayer, {
 
             const status = (path: string) =>
               ask(path).pipe(Effect.map((response) => response.status));
-            expect(yield* status("/api/files/letter/relative?path=tool.py")).toBe(404);
+            const beside = status("/api/files/letter/relative?path=tool.py");
+            expect(yield* beside).toBe(404);
             expect(yield* status("/files/tool")).toBe(404);
 
+            // Whatever becomes of it, a file that wasn't text when it was bound opens nothing.
+            yield* fs.writeFileString(letter, "text now\n");
+            expect(yield* beside).toBe(404);
             yield* fs.remove(letter);
+            expect([yield* status("/files/letter"), yield* beside]).toEqual([404, 404]);
             yield* fs.symlink(pathService.join(tempRoot, "tool.py"), letter);
-            expect(yield* status("/files/letter")).toBe(404);
+            expect([yield* status("/files/letter"), yield* beside]).toEqual([404, 404]);
           }),
         bindNote,
       ),
@@ -2059,7 +2068,7 @@ it.layer(PageServerTestLayer, {
             expect(yield* status("own")).toBe(200);
             expect(yield* status("own/relative?path=beside.md")).toBe(200);
             expect(yield* status("own/relative?path=../tool.py")).toBe(404);
-            expect(yield* status("later/relative?path=beside.md")).toBe(200);
+            expect(yield* status("later/relative?path=beside.md")).toBe(404);
             expect(yield* json(yield* ask("/api/files/linked"))).toBeNull();
             expect(yield* status("linked/relative?path=tool.py")).toBe(404);
             const { linked } = yield* grantedFiles(pageDir);
@@ -2085,7 +2094,11 @@ it.layer(PageServerTestLayer, {
             yield* fs.writeFileString(inPage("own.md"), "# Own\n");
             yield* fs.writeFileString(inPage("beside.md"), "# Beside\n");
             yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
-              bindings: { own: "own.md", later: "later.md", linked: "linked.md" },
+              bindings: {
+                own: { path: "own.md", text: true },
+                later: { path: "later.md", text: true },
+                linked: { path: "linked.md", text: true },
+              },
             });
           }),
       ),
@@ -2105,7 +2118,7 @@ it.layer(PageServerTestLayer, {
         yield* fs.writeFileString(inPage("own.md"), "![A chart](chart.svg)\n");
         yield* fs.writeFileString(inPage("chart.svg"), "<svg/>");
         yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
-          bindings: { own: "own.md" },
+          bindings: { own: { path: "own.md", text: true } },
         });
         yield* activateSource(pageDir);
         const server = yield* openPageApp({ pageDir: yield* canonicalPath(pageDir) });

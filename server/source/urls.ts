@@ -18,6 +18,8 @@ export const CAPTURED_KEEPS = GUARANTEES.captured;
 
 export const MEDIA_DIR = "media";
 export const MEDIA_DIGEST = 16;
+/** The address of a file bound to the page (`file-bindings.ts`), as a link gives it. */
+export const BOUND_FILE_RE = /^\/files\/[a-z][a-z0-9-]*$/;
 
 export const MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".png": "image/png",

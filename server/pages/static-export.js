@@ -238,7 +238,8 @@
     // The page's runtime modules, by the names the export's import map gives them.
     const { clockTime, isCalendarDate } =
       await import("leaf:/runtime/shared/clock-time.js");
-    const { shutControls } = await import("leaf:/runtime/shared/copied-controls.js");
+    const { shutControls, shutFileLinks } =
+      await import("leaf:/runtime/shared/copied-controls.js");
     // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
     const bundled = document.querySelector("script[data-lf-offline]");
@@ -286,6 +287,7 @@
       for (const option of tree.querySelectorAll("option"))
         option.toggleAttribute("selected", option.selected);
       shutControls(tree);
+      shutFileLinks(tree);
       const end = tree === document ? document.body : tree;
       for (const sheet of tree.adoptedStyleSheets)
         end.append(adoptedStyle(tree, sheet));

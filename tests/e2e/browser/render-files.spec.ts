@@ -1830,6 +1830,11 @@ test(
       files: { letter: ["Job application/Covering letter.docx", "first\0"] },
     });
     await openPage(page, served.baseUrl);
+    // The link names this page, so a copy of it opens no other page's file.
+    await expect(page.getByRole("link", { name: "Word file" })).toHaveAttribute(
+      "href",
+      `${new URL(page.url()).pathname}files/letter`,
+    );
     for (const words of ["first\0", "as the user left it\0"]) {
       writeText(paths["letter"]!, words);
       const downloading = page.waitForEvent("download");

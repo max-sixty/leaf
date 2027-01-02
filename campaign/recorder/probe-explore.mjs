@@ -1,6 +1,6 @@
 // Repeats one act many times for each cause recorder-explore.mjs pointed to, and counts
 // how often it happens. Same way to run: OUT --browser= [--only=REGEX]
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 const LEAF = process.env.LEAF ?? process.cwd();
 const args = process.argv.slice(2);
@@ -40,13 +40,13 @@ PROBES.chart = async () => {
     const n = await marks.count();
     for (const i of [0, Math.floor(n / 2), n - 1].filter((v, i, a) => v >= 0 && a.indexOf(v) === i)) {
       const at = await mid(marks.nth(i));
-      const seen = () => page.evaluate((s) => [!!document.querySelector(`${s} .lf-chart-at`), [...document.querySelectorAll(`${s} [class*=tip], [popover]:popover-open, .lf-tip`)].map((e) => e.textContent.trim().slice(0, 60)).join("|")], sel);
+      const seen = () => page.evaluate((s) => [!!document.querySelector(`${s} .lf-chart-at`)?.checkVisibility({ visibilityProperty: true, opacityProperty: true }), [...document.querySelectorAll(`${s} [class*=tip], [popover]:popover-open, .lf-tip`)].map((e) => e.textContent.trim().slice(0, 60)).join("|")], sel);
       await page.mouse.move(at[0] - 30, at[1] + 3); await page.mouse.move(at[0], at[1]); await wait(600);
-      const over = await seen(); if (!rows.length) await shot(page, "chart-a-pointing", around(at));
+      const over = await seen(); if (rows.length === 1) await shot(page, "chart-a-pointing", around(at));
       await page.mouse.down(); await wait(600);
-      const held = await seen(); if (!rows.length) await shot(page, "chart-b-held", around(at));
+      const held = await seen(); if (rows.length === 1) await shot(page, "chart-b-held", around(at));
       await page.mouse.up(); await wait(400);
-      const after = await seen(); if (!rows.length) await shot(page, "chart-c-released", around(at));
+      const after = await seen(); if (rows.length === 1) await shot(page, "chart-c-released", around(at));
       rows.push({ name, sel, i, over, held, after, fault: over[0] && !held[0] });
       await page.mouse.move(5, 5); await page.keyboard.press("Escape"); await wait(200);
     }
@@ -111,8 +111,10 @@ PROBES.digits = async () => {
 };
 
 // Every step of the essay's playback, and how far the row of dots moves.
-PROBES.dots = async () => {
-  const { page, close } = await open("essay-playback");
+PROBES.dots = (size) => dots(size);
+PROBES.phonedots = () => dots({ width: 390, height: 844 });
+async function dots(size) {
+  const { page, close } = await open("essay-playback", size);
   const rows = [];
   const dots = page.locator("#playback circle.pick, #playback .pick");
   const n = await dots.count();
@@ -124,6 +126,7 @@ PROBES.dots = async () => {
     await page.mouse.move(at[0], at[1]); await page.mouse.down(); await wait(80); await page.mouse.up(); await wait(450);
     const now = await top();
     const hit = await page.evaluate(([x, y, i]) => document.elementFromPoint(x, y) === document.querySelectorAll("#playback circle.pick, #playback .pick")[i], [at[0], at[1], i]);
+    if (i === 0 || i === 1) await shot(page, `dots-${size ? "phone-" : ""}${i}`);
     rows.push({ i, by: now.dot - was.dot, over: now.over, frame: now.frame, hit, fault: Math.abs(now.dot - was.dot) > 1 });
     was = now;
   }
@@ -149,9 +152,8 @@ PROBES.circle = async () => {
       if (!k) await shot(page, `circle-${how}-held-${name}`, clip);
       if (how === "off") await page.mouse.move(at[0] + 260, at[1] - 300);
       await page.mouse.up(); await wait(500);
-      const after = await where(); await page.keyboard.type("warm"); await wait(300);
-      const words = await page.evaluate(() => { const f = (r) => [...r.querySelectorAll("*")].map((e) => (e.matches(".cm-content") ? e.textContent : "") + (e.shadowRoot ? f(e.shadowRoot) : "")).join(""); return f(document.querySelector(".lf-options-write")); });
-      rows.push({ name, how, before, held, after, words, fault: how === "off" ? after === "nothing" : held !== before });
+      const after = await where();
+            rows.push({ name, how, before, held, after, fault: how === "off" ? after === "nothing" : held !== before });
     }
     await close();
   }
@@ -164,6 +166,8 @@ PROBES.gone = async () => {
   const who = (page) => page.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a === document.body ? "nothing" : `${a.tagName.toLowerCase()} ${(a.getAttribute("aria-label") ?? a.textContent).trim().slice(0, 50)}`; });
   for (let k = 0; k < 3; k++) {
     const { page, close } = await open("data-explorer");
+    for (const i of [0, 1]) await page.locator("lf-planet-explorer button[aria-pressed=false], lf-planet-explorer input[type=checkbox]").filter({ visible: true }).nth(i).click({ timeout: 4000 }).catch(() => {});
+    await wait(500);
     for (const sel of [".chip", ".clear"]) {
       const c = page.locator(sel).filter({ visible: true }).first();
       if (!(await c.count())) { rows.push({ sel, none: true }); continue; }
@@ -181,6 +185,73 @@ PROBES.gone = async () => {
       const after = await who(page); await page.keyboard.press("Tab"); await wait(150);
       rows.push({ sel: "button.over", before, after, tab: await who(page), fault: after === "nothing" });
     } else rows.push({ sel: "button.over", none: true });
+    await close();
+  }
+  return rows;
+};
+
+// Opening rust-sort and touching nothing: when the code's opening words leave the window.
+PROBES.intro = async () => {
+  const rows = [];
+  for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) for (let k = 0; k < 2; k++) {
+    const { page, close } = await open("rust-sort", size);
+    await page.reload(); await page.waitForFunction(() => document.querySelector("main")?.checkVisibility()); const t0 = Date.now(); await wait(700);
+    const top = () => page.evaluate(() => { const p = document.querySelector("lf-code").closest("lf-pane").querySelector("p"); return [p?.textContent.trim().slice(0, 50), Math.round(p?.getBoundingClientRect().y)]; });
+    const first = await top(); if (!k && size.width === 1440) await shot(page, "intro-a-opened");
+    let gone = null;
+    while (Date.now() - t0 < 9000 && !gone) { const now = await top(); if (now[1] < 0) gone = [Date.now() - t0, now[1]]; await wait(50); }
+    if (!k && size.width === 1440) await shot(page, "intro-b-gone");
+    rows.push({ size: size.width, first, gone, fault: !!gone });
+    await close();
+  }
+  return rows;
+};
+
+const ADDED = " The agent added this sentence while you were at work, and it is long enough to take the paragraph onto at least one more line than it had before.";
+const lengthen = (served) => {
+  const source = path.join(served.pageDir, "index.html"), html = readFileSync(source, "utf8"), body = html.indexOf("<main");
+  const p = /<p[ >][^]*?<\/p>/.exec(html.slice(body)), cut = body + p.index + p[0].length - 4;
+  return (on) => writeFileSync(source, on ? html.slice(0, cut) + ADDED + html.slice(cut) : html);
+};
+const landed = (page, on) => page.waitForFunction(([s, on]) => document.body.textContent.includes(s) === on, [ADDED.trim(), on], { timeout: 5000 }).then(() => true, () => false);
+
+// A revision lengthens a sentence above the control a person has in hand: does it stay put?
+PROBES.place = async () => {
+  const rows = [];
+  for (const [name, sel] of [["timeline-clock", ".lf-timeline-next"], ["lost-update", ".lf-timeline-next"], ["essay-playback", "#playback-play"], ["heat-loss", ".lf-pick[role=checkbox]"]]) {
+    for (const how of ["pointer", "pressed", "key focus", "key held"]) {
+      const { page, served, close } = await open(name);
+      const revise = lengthen(served), c = page.locator(sel).filter({ visible: true }).first();
+      const at = await mid(c);
+      if (how.startsWith("key")) await c.focus(); else await page.mouse.move(at[0], at[1]);
+      if (how === "pressed") await page.mouse.down();
+      if (how === "key held") await page.keyboard.down("Space");
+      await wait(300);
+      const was = await c.boundingBox(), s0 = await page.evaluate(() => [scrollY, document.documentElement.scrollHeight - innerHeight]);
+      revise(true); const shown = await landed(page, true); await wait(400);
+      const now = await c.boundingBox(), s1 = await page.evaluate(() => scrollY);
+      if (how === "pressed") await page.mouse.up();
+      if (how === "key held") await page.keyboard.up("Space");
+      rows.push({ name, how, shown, by: Math.round(now.y - was.y), scroll: [...s0, s1], fault: Math.abs(now.y - was.y) > 2 });
+      await close();
+    }
+  }
+  return rows;
+};
+
+// Words typed into "Something else" while a reply and then a revision land between them.
+PROBES.typing = async () => {
+  const rows = [];
+  for (const name of ["heat-loss", "orders-store", "incident-report"]) {
+    const { page, served, close } = await open(name);
+    const revise = lengthen(served), box = page.locator(".lf-options-write").filter({ visible: true }).first();
+    const q = await served.postEvent({ kind: "comment", revision: 1, text: "Is this still right?" });
+    const at = await mid(box); await page.mouse.click(at[0], at[1]); await wait(300);
+    await page.keyboard.type("one"); await served.postReply({ responds: q.id, thread: q.id }, "Yes.", { identity: { agent: "Claude", session: "recorder" } }); await wait(500);
+    await page.keyboard.type("two"); revise(true); const shown = await landed(page, true).catch(() => false);
+    await page.keyboard.type("six"); await wait(300);
+    const words = await page.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.textContent ?? ""; });
+    rows.push({ name, shownWhileTyping: shown, words, fault: !words.includes("onetwosix") });
     await close();
   }
   return rows;

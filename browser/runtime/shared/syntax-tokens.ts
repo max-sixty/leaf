@@ -195,9 +195,9 @@ type Tokenized = {
 // returns null. Priority -1 ranks under comment, pending and search marks
 // (`comment-marks.js`, `page-search.js`), and above background-only washes
 // (`lf-mark-lit`, `lf-suggestion.js`) so WebKit keeps syntax ink on top of those washes.
-export function tokenHighlight(
+function tokenHighlight(
   style: { color?: string | undefined },
-  prefix = "lf-token-",
+  prefix: string,
 ): Highlight | null {
   const color = style.color?.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
   if (!color) return null;
@@ -227,11 +227,13 @@ export const SYNTAX_HIGHLIGHT_PREFIX = "lf-syntax-";
 export type PaintedRange = readonly [Highlight, StaticRange];
 
 /** Paints `tokens` over the text under `parent`, which they spell in order, registering
- * one `StaticRange` per text-node slice on its color's `lf-syntax-*` `Highlight`, and
- * returns what it registered, for the caller to take off. The nodes stay untouched. */
+ * one `StaticRange` per text-node slice on its color's `Highlight` under `prefix`
+ * (`tokenHighlight`), and returns what it registered, for the caller to take off. The
+ * nodes stay untouched. */
 export function paintTokens(
   parent: Node,
   tokens: readonly SyntaxToken[],
+  prefix = SYNTAX_HIGHLIGHT_PREFIX,
 ): PaintedRange[] {
   const ranges: PaintedRange[] = [];
   let index = 0;
@@ -241,7 +243,7 @@ export function paintTokens(
     let remaining = node.data.length;
     for (let token; remaining > 0 && (token = tokens[index]);) {
       const length = Math.min(remaining, token.text.length - offset);
-      const highlight = tokenHighlight(token.style, SYNTAX_HIGHLIGHT_PREFIX);
+      const highlight = tokenHighlight(token.style, prefix);
       if (highlight) {
         const range = new StaticRange({
           startContainer: node,

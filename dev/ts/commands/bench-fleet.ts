@@ -21,6 +21,7 @@ import path from "node:path";
 import { median, quantile } from "d3";
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
+import { Sse } from "effect/encoding";
 import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { armLeafRunner, spawnTempServer } from "../lib/arms.ts";
@@ -112,37 +113,34 @@ const openSse = async <T>(url: URL, name: string, read: (data: string) => T) => 
   const seen: Array<{ readonly ts: number; readonly value: T }> = [];
   let arrived = Promise.withResolvers<void>();
 
-  const pump = (async () => {
-    let buf = "";
+  const parser = Sse.makeParser((frame) => {
+    if (frame._tag !== "Event" || frame.event !== name) return;
+    seen.push({ ts: performance.now(), value: read(frame.data) });
+    arrived.resolve();
+    arrived = Promise.withResolvers();
+  });
+  const ended = (async () => {
     while (true) {
       const { value, done } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      const frames = buf.split("\n\n");
-      buf = frames.pop()!;
-      for (const frame of frames) {
-        const data = /^data: (.*)$/m.exec(frame)?.[1];
-        if (data === undefined || !frame.includes(`event: ${name}`)) continue;
-        seen.push({ ts: performance.now(), value: read(data) });
-        arrived.resolve();
-        arrived = Promise.withResolvers();
-      }
+      if (done) throw new Error(`${url.pathname} ended before the run did`);
+      const tooLarge = parser.feed(decoder.decode(value, { stream: true }));
+      if (tooLarge !== undefined) throw tooLarge;
     }
   })();
+  // A failure with nobody waiting is the next `waitFor`'s to report.
+  ended.catch(() => {});
 
   return {
-    /** When the first event `match` takes arrived, whether it has yet or not. */
+    /** When the first event `match` takes arrived, whether it has yet or not. Fails once
+     *  the stream has ended without one. */
     waitFor: async (match: (value: T) => boolean): Promise<number> => {
       while (true) {
         const hit = seen.find(({ value }) => match(value));
         if (hit !== undefined) return hit.ts;
-        await arrived.promise;
+        await Promise.race([arrived.promise, ended]);
       }
     },
-    close: async () => {
-      await reader.cancel().catch(() => {});
-      await pump.catch(() => {});
-    },
+    close: () => reader.cancel().catch(() => {}),
   };
 };
 
@@ -460,6 +458,10 @@ export default Command.make(
     if (args.trials < 1) return yield* userError("--trials must be at least 1");
     const leafBin =
       Option.getOrUndefined(args.leafBin) ?? path.join(REPO_ROOT, "bin", "leaf");
+    if (!fs.existsSync(leafBin))
+      return yield* userError(
+        `--leaf wants a launcher's path; no file is at ${leafBin}`,
+      );
     const report = yield* runFleetBench({
       leafBin: path.resolve(leafBin),
       live: args.live,

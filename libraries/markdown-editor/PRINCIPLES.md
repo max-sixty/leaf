@@ -32,15 +32,14 @@ Exceptions:
   of a quote with no words in it, Return ends the list or the quote instead. It leaves an
   empty line below, because Markdown reads words right under either one as part of it. One
   undo takes back the Return and the syntax it added.
-- **The start of a line is its first word.** On the first row of a list item, a quote, a
-  heading or a line of a table, Home stops at the first word rather than at the `-`, `>`,
-  `#` or `|`, because you nearly always want the words. Press it again to go to the very
-  start. In the first three, Cmd+Backspace on a Mac deletes back to the first word, and
-  pressed again, deletes the syntax too. A click in the margin of a list item or a quote
-  puts the caret at its first word.
-- **The end of a line of a table is its last word.** End, and a click past the end, stop
-  there, as in `| a | b▏ |`, because words typed after the closing `|` are outside the
-  table. Press End again to go past it.
+- **The start of a line is its first word.** On a line's first row, Home stops at the first
+  word rather than at the syntax or the spaces before it, because you nearly always want
+  the words. Press it again to go to the very start. A click in the margin goes to the
+  first word too. So does Cmd+Backspace on a Mac, except in a table: it deletes back to the
+  first word, and pressed again, deletes what stands before it.
+- **The end of a line of a table is its last word.** End stops there, as in `| a | b▏ |`,
+  because words typed after the closing `|` are outside the table. Press it again to go
+  past the `|`. While the line's syntax is hidden, a click past its end stops there too.
 - **Pasting** fits what you paste to where it goes. Several lines pasted into a list or a
   quote all stay in it, where the first blank line would end it. Words copied from a web
   page bring their links and lists with them, as Markdown. Inside code they arrive plain,

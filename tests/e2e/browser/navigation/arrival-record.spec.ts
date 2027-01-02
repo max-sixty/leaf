@@ -28,6 +28,7 @@ import {
   RELEASE_NOTES_HTML,
 } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
+import { exampleMediaBytes } from "../../harness/session.ts";
 import {
   evaluateProbe,
   expectNear,
@@ -887,6 +888,112 @@ test(
       if (pressed) expect(await isAtEnd()).toBe(true);
       else expectNear(await page.evaluate(() => scrollY), there, 2);
     }
+  },
+);
+
+for (const playing of [true, false])
+  test(
+    `a recording ${playing ? "plays on" : "stays paused"} from its place when a changed script reloads the page`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const source = (version: string) =>
+        leafPage(
+          "Interview",
+          `<h1 id="title">Interview</h1><video id="tape" controls aria-label="Interview" width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video>` +
+            `<video id="drawing" muted width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video>` +
+            `<button id="play" onclick="tape.currentTime = 2; tape.playbackRate = 0.5; tape.play(); drawing.currentTime = 4">0:02</button><script>window.version = "${version}";${playing ? "" : " tape.currentTime = 5;"}</script>`,
+        );
+      const served = await serve(source("one"), {
+        files: {
+          "media/2930ad3df7819c50.mp4": exampleMediaBytes("2930ad3df7819c50.mp4"),
+        },
+      });
+      await openPage(page, served.baseUrl);
+      const tape = page.locator("#tape");
+      const read = () =>
+        tape.evaluate((node: HTMLVideoElement) => ({
+          at: node.currentTime,
+          paused: node.paused,
+          rate: node.playbackRate,
+          muted: node.muted,
+          volume: node.volume,
+        }));
+      await page.locator("#play").click();
+      await expect.poll(async () => (await read()).at).toBeGreaterThan(2.2);
+      await tape.evaluate((node: HTMLVideoElement, playing) => {
+        node.volume = 0.125;
+        node.muted = true;
+        if (!playing) node.pause();
+      }, playing);
+      await page.locator("#title").click();
+      const left = await read();
+      expect(left).toMatchObject({ rate: 0.5, muted: true, volume: 0.125 });
+      const born = await page.evaluate(() => performance.timeOrigin);
+      await served.publish(2, source("two"), "Change the script");
+      await waitForRevision(page, 2);
+      expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(born);
+      const now = await read();
+      expect(now).toMatchObject({
+        paused: !playing,
+        rate: 0.5,
+        muted: true,
+        volume: 0.125,
+      });
+      if (playing) {
+        expect(now.at).toBeGreaterThan(left.at);
+        await expect.poll(async () => (await read()).at).toBeGreaterThan(now.at);
+      } else expectNear(now.at, left.at, 0.1);
+      // A video without controls starts as its author has it start.
+      expect(
+        await page
+          .locator("#drawing")
+          .evaluate((node: HTMLVideoElement) => node.currentTime),
+      ).toBe(0);
+    },
+  );
+
+test(
+  "a recording keeps the sound the user sets after a reload, before it has loaded",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const source = (version: string) =>
+      leafPage(
+        "Interview",
+        `<h1 id="title">Interview</h1><video id="tape" controls preload="none" aria-label="Interview" width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video><script>window.version = "${version}";</script>`,
+      );
+    const served = await serve(source("one"), {
+      files: {
+        "media/2930ad3df7819c50.mp4": exampleMediaBytes("2930ad3df7819c50.mp4"),
+      },
+    });
+    await openPage(page, served.baseUrl);
+    const tape = page.locator("#tape");
+    const read = () =>
+      tape.evaluate((node: HTMLVideoElement) => ({
+        loaded: node.readyState > node.HAVE_NOTHING,
+        muted: node.muted,
+        volume: node.volume,
+      }));
+    await tape.evaluate((node: HTMLVideoElement) => {
+      node.muted = true;
+      node.volume = 0.25;
+    });
+    await page.locator("#title").click();
+    const born = await page.evaluate(() => performance.timeOrigin);
+    await served.publish(2, source("two"), "Change the script");
+    await waitForRevision(page, 2);
+    expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(born);
+    expect(await read()).toEqual({ loaded: false, muted: true, volume: 0.25 });
+    await tape.evaluate((node: HTMLVideoElement) => {
+      node.muted = false;
+      node.volume = 0.75;
+      void node.play().catch(() => {});
+    });
+    await expect.poll(async () => (await read()).loaded).toBe(true);
+    await expect
+      .poll(() => tape.evaluate((node: HTMLVideoElement) => node.readyState))
+      .toBeGreaterThan(2);
+    expect(await read()).toEqual({ loaded: true, muted: false, volume: 0.75 });
   },
 );
 

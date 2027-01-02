@@ -235,39 +235,54 @@ test("resuming a reply the panel holds for a narrow window leaves it owed back",
   await noPanelThread(page);
 });
 
-test("a walk into the panel draws the widget part its thread is on", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Items",
-      "<h1>Items</h1><div style='height:1200px'></div>" +
-        "<lf-items id='items'></lf-items><div style='height:1600px'></div>",
-    ),
-    {
-      files: widgetFiles(
-        "lf-items",
-        {
-          description: "Items drawn one at a time, each part addressed by item/part.",
-          attributes: { properties: {}, required: ["id"] },
-          content: "empty",
-          example: '<lf-items id="items"></lf-items>',
-        },
-        "reveal-items",
+for (const [key, inPanel] of [
+  ["t", true],
+  ["q", true],
+  ["q", false],
+] as const)
+  test(`a walk draws the widget part its thread is on (${key}, ${inPanel ? "panel" : "card"})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Items",
+        "<h1>Items</h1><div style='height:1200px'></div>" +
+          "<lf-items id='items'></lf-items><div style='height:1600px'></div>",
       ),
-    },
-  );
-  const root = await appendComment(served, "About item b?", {
-    anchor: { element: "items", item: "b/2" },
+      {
+        files: widgetFiles(
+          "lf-items",
+          {
+            description: "Items drawn one at a time, each part addressed by item/part.",
+            attributes: { properties: {}, required: ["id"] },
+            content: "empty",
+            example: '<lf-items id="items"></lf-items>',
+          },
+          "reveal-items",
+        ),
+      },
+    );
+    const root = await appendComment(served, "About item b?", {
+      anchor: { element: "items", item: "b/2" },
+    });
+    await served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      parent: root,
+      responds: root,
+      text: 'Keep it?\n\n<lf-options id="keep"><lf-option id="keep-yes">Yes</lf-option><lf-option id="keep-no">No</lf-option></lf-options>',
+    });
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    if (inPanel) await threadsInPanel.call("choose", page);
+    await page.keyboard.press(key);
+    const thread = inPanel ? panelThread(page, root) : marginCard(page, root);
+    await expect(key === "q" ? thread.locator("#keep") : thread).toBeFocused();
+    await expect(page.locator('#items [data-item="b"][data-part="2"]')).toHaveCount(1);
   });
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  await threadsInPanel.call("choose", page);
-  await page.keyboard.press("t");
-  await expect(panelThread(page, root)).toBeFocused();
-  await expect(page.locator('#items [data-item="b"][data-part="2"]')).toHaveCount(1);
-});
 
 test("undo returns a seated thread where the user chose", async ({ page, serve }) => {
   const filler = Array.from(

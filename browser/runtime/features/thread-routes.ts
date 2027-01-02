@@ -327,6 +327,9 @@ export function createThreadRoutes(
       const card = reader === "card";
       // A navigation step moves the page, so a destination that may move no scroller takes none.
       const navigationStep = travel && scroll;
+      // So does the arrival of a caller that lands the user itself, as at a question in a
+      // thread (features/question-view.js), so its widget shows the thread's part too.
+      const drawsPart = navigationStep || (focus === false && scroll);
       // The return place, read before any reader is asked (the header).
       const departure = navigationStep && history ? prepareNavigationStep() : null;
       const standing = primaryNow();
@@ -348,12 +351,13 @@ export function createThreadRoutes(
       };
       // Whether the thread is on a part its widget hasn't drawn, or has drawn where the
       // page doesn't show it, as in a file the user closed or a line a diff's search
-      // hides, so travel has the widget show the part (`onPage`, `inPrimary`).
+      // hides, so travel has the widget show the part (`onPage`, `inPrimary`). A widget
+      // that puts nothing in the part's place, as one showing another of its letters,
+      // leaves the thread no placement until then.
       const partUndrawn = () => {
         const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
         const placement = opening.placedAt(readAtom, id);
         return Boolean(
-          placement &&
           (anchor?.item || anchor?.part) &&
           (awaitsDrawing(anchor, placement) || !opening.placeDrawn(readAtom, id)),
         );
@@ -403,14 +407,16 @@ export function createThreadRoutes(
             // than to a wait after it. A thread Leaf placed in the primary has its part drawn
             // only after the user lands in the reader's view, since the page drawing it
             // sooner would take the thread from the primary (`drawnAtom`).
-            if (navigationStep && !drawnNow()?.placed && partUndrawn())
-              yield* revealThread(id, intent).pipe(
-                Effect.ignoreCause({
-                  log: "Unhandled",
-                  message: "Drawing a thread's part failed",
-                }),
-                Effect.forkIn(scope, { startImmediately: true }),
-              );
+            const drawing =
+              drawsPart && !drawnNow()?.placed && partUndrawn()
+                ? yield* revealThread(id, intent).pipe(
+                    Effect.ignoreCause({
+                      log: "Unhandled",
+                      message: "Drawing a thread's part failed",
+                    }),
+                    Effect.forkIn(scope, { startImmediately: true }),
+                  )
+                : null;
             // The reader takes the thread: its layout, then its drawing of it.
             if (result && typeof result === "object" && "then" in result)
               yield* whileAttached(waiting(result));
@@ -427,6 +433,7 @@ export function createThreadRoutes(
                 "A Thread destination must be a retained part of its registered presentation",
               );
             if (focus === false) {
+              if (drawing) yield* whileAttached(Fiber.join(drawing));
               yield* whileAttached(waiting(reveal(destination, intent).ready));
               return destination;
             }
@@ -496,7 +503,7 @@ export function createThreadRoutes(
         // once the widget shows the part, so travel has the widget show it before
         // choosing which of the page's drawings shows the thread
         // (readings/anchor-resolution.js, `awaitsDrawing`).
-        if (navigationStep && partUndrawn() && !(yield* revealThread(id, intent)))
+        if (drawsPart && partUndrawn() && !(yield* revealThread(id, intent)))
           return null;
         // A route to a message is an arrival at it, so a seat holding it back shows it,
         // which it draws in the flush this starts.

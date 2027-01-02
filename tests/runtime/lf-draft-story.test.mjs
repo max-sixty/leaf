@@ -1704,11 +1704,40 @@ test("kept words wait across versions, Resume writing saves on press-away, offer
   assert.equal(keptApp.editorEl("email"), null);
   assert.equal(keptApp.bodyEl("email").textContent?.trim(), "Open Monday at nine.");
   assert.deepEqual(keptApp.actionValues(), []);
-  await keptApp.openEdit("email");
+  const kept = readAtom(noticeReadingAtom);
+  assert.equal(wordsText(kept.message), "Draft kept");
+  assert.equal(kept.press?.action, RESUME_WRITING.action);
+  await keptApp.resume();
   assert.equal(keptApp.editorEl("email")?.value, "Open Tuesday, and");
   await keptApp.appendText("email", " Friday.");
   await keptApp.pressAway();
   assert.deepEqual(keptApp.actionValues(), ["Open Tuesday, and Friday."]);
+
+  // Where the agent changed another paragraph, Escape saves both.
+  const mergeApp = await mountDraftApp(t, { email: "Dear Ana,\n\nOpen Monday." });
+  await mergeApp.openEdit("email");
+  await mergeApp.write("email", "Dear Ana,\n\nOpen Tuesday.");
+  await mergeApp.publish({ email: "Hello Ana,\n\nOpen Monday." });
+  await mergeApp.reopen();
+  await mergeApp.pressEscape("email");
+  assert.equal(mergeApp.editorEl("email"), null);
+  assert.deepEqual(mergeApp.actionValues(), ["Hello Ana,\n\nOpen Tuesday."]);
+
+  // With nothing to save, Escape only closes, as its key says, and says nothing.
+  const escapeRows = () =>
+    scopesNamed(readAtom, mergeApp.draftEl("email").dataset.lfKeyScope.split(" "))
+      .flatMap(({ rows }) => rows)
+      .filter(({ keys, does }) => keys.includes("Escape") && does === "runs")
+      .map(({ title }) => title);
+  await mergeApp.openEdit("email");
+  assert.deepEqual(escapeRows(), ["Close"]);
+  await mergeApp.write("email", "Hello Ana,");
+  assert.deepEqual(escapeRows(), ["Save"]);
+  await mergeApp.write("email", "Hello Ana,\n\nOpen Tuesday.");
+  await mergeApp.pressEscape("email");
+  assert.equal(mergeApp.editorEl("email"), null);
+  assert.equal(mergeApp.actionValues().length, 1);
+  assert.notEqual(wordsText(readAtom(noticeReadingAtom).message ?? ""), "Draft kept");
 
   // 2. Press-away saves undone words Resume writing brought back; double-undo keeps offering RESUME_WRITING; Resume focuses caret at end so typing appends.
   const resApp = await mountDraftApp(t, { email: "Open Monday." });

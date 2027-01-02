@@ -37,8 +37,13 @@ import { invokeWidget } from "../readings/widget-reveals.js";
 import { readAtom } from "../base/state-atom.js";
 import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
-import { sendDraft } from "../records/draft-delivery.js";
-import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
+import { SayDraftKept, sendDraft } from "../records/draft-delivery.js";
+import {
+  actionAttempt,
+  loadDraft,
+  noticeDraftKept,
+  widgetDraft,
+} from "../records/drafts.js";
 import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { DocumentConfig, serverReachable } from "../state/context.js";
@@ -290,6 +295,7 @@ export type LeafServices =
   | Invoke
   | Navigate
   | Announce
+  | SayDraftKept
   | OpenThread
   | ComposeThread
   | ThreadAction
@@ -487,6 +493,12 @@ const sharedServicesLayer = Layer.mergeAll(
               : words,
           );
         });
+    }),
+  ),
+  SayDraftKept.toLayer(
+    Effect.gen(function* () {
+      const notifications = yield* Notifications;
+      return ({ ctx }) => Effect.sync(() => noticeDraftKept(ctx, notifications));
     }),
   ),
   openThreadLayer,

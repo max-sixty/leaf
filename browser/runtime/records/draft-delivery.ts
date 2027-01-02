@@ -17,7 +17,14 @@
    `sendDraft` snapshots the current record, checks ownership immediately before POST,
    and settles only that attempt. */
 
-import { Atom, Effect, type Scope, UiAtom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Effect,
+  Schema,
+  type Scope,
+  UiAtom,
+} from "/vendor/effect-ui.js";
 import { deriveEventId } from "../shared/event-id.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
@@ -437,12 +444,19 @@ const widgetDraftAtom = ({
 
 const DraftFamily = UiAtom.family(widgetDraftAtom, { name: "leaf/Draft" });
 
+/** Say that the draft at `ctx` is kept (`noticeDraftKept`), as `Draft.sayKept` asks. */
+export class SayDraftKept extends Command.Service<SayDraftKept>()("leaf/SayDraftKept", {
+  args: { ctx: Schema.String },
+}) {}
+
 /** Reactive `UiAtom.family` for a widget's draft (`DraftKey`), matching `Kept`:
  *  - Read reactively in a component via `reads: { words: { provider: Draft, select } }`
  *    or inside a derived atom via `get(Draft.family(key))`.
  *  - Save via `$.run(Draft.set(key, text))` or `$.run(Draft.set(key, { text, payload }))`,
  *    clear without undo via `$.run(Draft.set(key, null))`, and discard to Undo via
  *    `$.run(Draft.discard(key))`.
+ *  - Where a field closes on words it keeps, say so with `$.run(Draft.sayKept(key))`,
+ *    which offers Resume writing.
  *  - Inside a `Mount`, register a custom text field (`input`) or Resume-writing target
  *    (`resume`) with `yield* Draft.register(key, options)`, scoped to the Mount's life.
  *
@@ -451,6 +465,8 @@ const DraftFamily = UiAtom.family(widgetDraftAtom, { name: "leaf/Draft" });
  *  the verb declares back here (records/undo.js). */
 export const Draft = Object.assign(DraftFamily, {
   discard: (key: DraftKey) => DraftFamily.set(key, { discard: true }),
+  sayKept: ({ id, verb, unit }: DraftKey) =>
+    SayDraftKept.make({ ctx: widgetDraft(id, verb, unit) }),
   register: (
     key: DraftKey,
     options: {

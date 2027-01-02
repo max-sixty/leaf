@@ -19,11 +19,13 @@
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
  * an iPhone's keyboard is a press away too. Both save words the user typed on this visit
- * (`wrote`), and words kept from an earlier one where the agent hasn't changed the draft
- * since they were typed and, for a press away, the open editor is in the window. Otherwise
- * a press away leaves the editor open and Escape closes it, keeping the words for Edit, as
- * after a refused save, so that neither sends them again. Words an undo took back wait for
- * Resume writing, and Edit opens on what the draft shows. Saving changed
+ * (`wrote`). Of words kept from an earlier one, a press away saves those in the window
+ * where the draft hasn't changed since they were typed, by the agent or another window,
+ * and Escape those that clash with no such change (`joined`). Otherwise, and after a
+ * refused save, a press away leaves the editor open and Escape closes it, saying that the
+ * words are kept. Words an undo took back wait for Resume writing, and Edit opens on what
+ * the draft shows; once resumed they are kept words too, so Escape or a press away saves
+ * them again, which ⌘Z takes back. Saving changed
  * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). ⌘Z takes a discard back (records/undo.js). An
@@ -903,6 +905,17 @@ const live = (
     : editing && (tool === "cancel" || available);
 const WRITE_KEY = "draft.write";
 const PROMPT = "Write here…";
+// Whether Escape saves the open editor's words, or else closes it (the header).
+const savesOnEscape = (
+  { editing, failed, text, wrote, began }: typeof DraftModel.Type,
+  saved: string,
+  available: boolean,
+) => {
+  if (!editing || !available || failed || text === null || text === saved) return false;
+  if (text === wrote) return true;
+  const save = joined(began.over, text, saved);
+  return save.text !== saved && !save.unmerged.length;
+};
 const draftKeys = (
   model: {
     editing: boolean;
@@ -1146,7 +1159,17 @@ export const Draft = Html.component({
       return $.run(SaveEdit.make({ id, fresh, began, kept: text !== wrote }));
     },
     // The user is in the draft, whose key this is. Its unsent words stay for Edit.
-    PressedEscape: ($) => ($.model.editing ? closeEditor($, true) : $),
+    PressedEscape: ($) => {
+      if (!$.model.editing) return $;
+      const closed = closeEditor($, true);
+      const { id = "", draft } = $.props;
+      if (!draft) return closed;
+      return closed.run(
+        draft.text === readingOf($.props.state).saved
+          ? LeafDraft.set({ id, verb: "edit" }, null)
+          : LeafDraft.sayKept({ id, verb: "edit" }),
+      );
+    },
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text
         ? $.evolve({
@@ -1223,8 +1246,7 @@ export const Draft = Html.component({
     const asked = h.props.attrs.placeholder;
     const placeholder = asked ?? PROMPT;
     const voice = asked === undefined ? "leaf" : undefined;
-    const escapeSaves =
-      !model.failed && (model.text === model.wrote || model.began.over === saved);
+    const escapeSaves = savesOnEscape(model, saved, available);
     return withKeys(h, draftKeys(model, escapeSaves, available, writes), (keys) =>
       withKeys(h, copyKeys(!editing && !writes), (copying) =>
         renderHost(h, (root) =>

@@ -49,7 +49,12 @@ export const markdownBody = (pre: Element, key: string): SourceElement | null =>
   return sealed({
     tag: "div",
     key,
-    attrs: Object.freeze({ class: "lf-markdown-body", "data-lf-source-words": words }),
+    // The direction of its first words, as the field that edits it reads (text-field.js).
+    attrs: Object.freeze({
+      class: "lf-markdown-body",
+      dir: "auto",
+      "data-lf-source-words": words,
+    }),
     children: markdownSource(words, key),
   });
 };

@@ -382,14 +382,14 @@ test("openingLine stops at breaks, list items, code fences, and wrapped paragrap
   const line = (text) => openingLine({ id: `m:${text}`, text });
   assert.deepEqual(line("- First `a`\n- Second `b`"), [
     "First ",
-    { tag: "code", children: ["a"] },
+    { tag: "code", attrs: { dir: "ltr" }, children: ["a"] },
   ]);
   assert.deepEqual(line("```\nline1\nline2\n```"), [
     { tag: "code", children: ["line1"] },
   ]);
   assert.deepEqual(line("Line 1 with `x`\nLine 2"), [
     "Line 1 with ",
-    { tag: "code", children: ["x"] },
+    { tag: "code", attrs: { dir: "ltr" }, children: ["x"] },
   ]);
   assert.deepEqual(line("*First  \nsecond*"), [{ tag: "em", children: ["First"] }]);
   assert.equal(line("| Amount | $5 |\n| --- | --- |\n| Tax | $1 |"), "Amount $5");

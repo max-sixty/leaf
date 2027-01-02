@@ -897,7 +897,6 @@ test("resume writing opens the shut box an undo gives words back to (rewrite)", 
 
 test(
   "a package widget's undone record waits for Resume writing, until another is saved",
-  { tag: ["@firefox", "@webkit"] },
   async ({ isolatedSession, page, serve }) => {
     const pkgDir = path.join(isolatedSession.dir, "note-pkg");
     addTestWidgetPackage(pkgDir, "lf-note", {

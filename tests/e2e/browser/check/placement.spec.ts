@@ -292,8 +292,7 @@ Words that aren't shown at all.</p>`,
   );
   await openPage(page, served.url);
   expect(placed(await misplacedBoxes(page))).toEqual([
-    "clipped-content <div id=turned>",
-    "clipped-out <p id=cut>",
+    "hidden-at-first <div id=turned>",
   ]);
 });
 
@@ -335,9 +334,9 @@ customElements.define('stage-row', class extends HTMLElement {
   });
 });
 
-// Words past a clip are lost where some width shows them or an edge cuts their block. A
-// carousel's other slides are past it at every width, and a picture or a fill has none.
-test("the check tells words a narrow window loses from a crop and a carousel", async ({
+// Nothing tells a lost column or row from a carousel's next slide, so each is named as
+// hidden at first. A line an edge crosses is lost, and a cropped picture or a fill isn't.
+test("the check tells content an edge cuts from content hidden at first", async ({
   serve,
   watchedBrowser,
 }) => {
@@ -354,14 +353,42 @@ test("the check tells words a narrow window loses from a crop and a carousel", a
 <div id="across" style="overflow: hidden"><div style="display: flex">${slides("flex: 0 0 100%")}</div></div>
 <div id="down" style="overflow: hidden; height: 60px">${slides("height: 60px")}</div>
 <div id="box" style="overflow: hidden"><div id="sales" style="display: flex; width: 660px">
-<div style="flex: 0 0 410px">West</div><div>$412 <button>Export</button></div></div></div>
+<div style="flex: 0 0 410px">West</div><div>$412 <button id="csv">Export</button></div></div></div>
+<div id="column" style="overflow: hidden; max-width: 600px"><div style="display: flex; width: 900px">
+<div style="flex: 0 0 300px">Region</div><div style="flex: 0 0 300px">Units</div><div>Revenue</div></div></div>
 <div id="rows" style="overflow: hidden; height: 2.5lh"><p style="margin: 0">One.<br>Two.<br>Three.</p></div>`,
     ),
   );
   const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
-  expect(advice.map((f) => [f.code, f.at, f.widths])).toEqual([
-    ["clipped-content", "<div id=rows>", [360, 1920]],
-    ["clipped-out", "<div id=sales>", [360, 560]],
+  const first = advice.filter((f) => f.code === "hidden-at-first");
+  const hides = (id: string) =>
+    first
+      .filter((f) => f.at === `<div id=${id}>`)
+      .map((f) => [f.widths, f.values["content"]]);
+  expect(hides("across")).toEqual([
+    [
+      [360, 1920],
+      ["Second slide.", "Third slide."],
+    ],
+  ]);
+  expect(hides("down")).toEqual([
+    [
+      [360, 1920],
+      ["Second slide.", "Third slide."],
+    ],
+  ]);
+  expect(hides("box").at(-1)).toEqual([
+    [360, 440],
+    ["$412", "<button id=csv>", "Export"],
+  ]);
+  expect(hides("column")).toEqual([[[360, 1920], ["Revenue"]]]);
+  expect(hides("bar").concat(hides("crop"))).toEqual([]);
+  expect(
+    advice.filter((f) => f.code !== "hidden-at-first").map((f) => [f.code, f.at]),
+  ).toEqual([
+    ["clipped-content", "<div id=rows>"],
+    ["clipped-out", "<div id=sales>"],
+    ["clipped-out", "<div> in <div id=column>"],
   ]);
 });
 
@@ -369,16 +396,21 @@ test("the check names the widths at which the page hides Leaf's controls", async
   serve,
   watchedBrowser,
 }) => {
-  for (const rule of ["display: none", "translate: 0 50vh"]) {
+  for (const rule of [
+    "display: none",
+    "translate: 0 50vh",
+    "height: 0; overflow: hidden",
+  ]) {
     const served = await serve(
       leafPage("Bare on a phone", "<h1>Bare on a phone</h1><p>Words.</p>", {
-        head: `<style>@media (max-width: 600px) { .lf-floating-panel { ${rule} !important } }</style>`,
+        head: `<style>@media (max-width: 600px) { .lf-floating-panel { ${rule.replaceAll(/;|$/g, " !important;")} } }</style>`,
       }),
     );
     const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
-    expect(advice.map((f) => [f.code, f.widths])).toEqual([
-      ["controls-hidden", [360, 600]],
-    ]);
+    expect(
+      advice.map((f) => [f.code, f.widths]),
+      rule,
+    ).toEqual([["controls-hidden", [360, 600]]]);
   }
 });
 
@@ -505,7 +537,7 @@ ${question("sized-ask")}
     "the question must span its block",
   ).toBeGreaterThan(100);
   expect(placed(await misplacedBoxes(page))).toEqual([
-    "clipped-out <div id=bare>",
+    "hidden-at-first the window",
     "past-column <div id=bare>",
     "past-column <div id=sized>",
     "past-column <div id=tinted>",

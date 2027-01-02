@@ -624,7 +624,7 @@ export function paintHomes(name: string) {
               for (const gone of watched.difference(watches)) sizes.unobserve(gone);
               for (const come of watches.difference(watched)) sizes.observe(come);
               paint = next;
-              if (stands.length || paint.items().length) frame ||= nextRender(pass);
+              if (stands.length || paint.watches.length) frame ||= nextRender(pass);
             }),
           ),
           Effect.forkScoped,

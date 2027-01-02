@@ -9,8 +9,7 @@ import type { ServedState } from "../../types/contract.js";
 // The calibrated server time in epoch milliseconds, as every atom reading of the clock
 // reads it: set at each tick, and as the server's time first arrives or the skew moves a
 // whole second, since a reading made before the server's time arrived answers against
-// the wrong clock. Off
-// Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
+// the wrong clock. In a copy no server calibrates it, so it is the reader's own clock.
 const clock = createStateAtom(Date.now());
 const clockAtom = clock.atom;
 

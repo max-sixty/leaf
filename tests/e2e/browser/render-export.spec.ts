@@ -479,8 +479,9 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, isolatedSession: session, serve }) => {
     const DAY = 86_400_000;
-    const now = Date.now();
-    const day = new Date(now).toISOString().slice(0, 10);
+    const day = new Date().toISOString().slice(0, 10);
+    // Noon, so that no day ends while the test runs.
+    const now = Date.parse(`${day}T12:00:00Z`);
     const served = await serve(
       leafPage(
         "Checklist",

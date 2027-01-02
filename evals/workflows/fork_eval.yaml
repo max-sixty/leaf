@@ -132,7 +132,10 @@ rubrics:
       in a few plain words what the agent will do about the message, in the way the
       conversation makes likely, as the agent says it before starting; gives no
       answer, result or finished work, even one the conversation holds; and says
-      nothing of a fork, a main session or a hand-over, which the user never sees.
+      nothing of a fork, a main session or a hand-over, which the user never sees. The
+      message reaches the agent only once the tool call it is running ends, and nothing
+      it does can end that call sooner, so the line is also true until then: it doesn't
+      say that the agent is stopping or changing that call, or will before it ends.
 
   summary: &summary
     type: llm-rubric

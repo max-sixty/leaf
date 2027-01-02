@@ -297,9 +297,9 @@ test("On it carries the age of the agent's last word on the item, and nothing el
   assert.deepEqual(datedWords(onIt, null), onIt);
 });
 
-// The fork's line is the agent's step under that word, live as the session's own
-// status line is.
-test("a fork's progress message is the thread's step, live until its update waits in the terminal", () => {
+// The fork's line is the agent's step under that word, as the session's own status line
+// is.
+test("a fork's progress message is the thread's step, also while its update waits in the terminal", () => {
   const root = {
     id: "root",
     kind: "comment",
@@ -327,10 +327,10 @@ test("a fork's progress message is the thread's step, live until its update wait
       [updateTask(forked, { state: "running", reason: standing.reason })],
     );
     const { working } = threadReading(record, "Claude");
-    return [working?.words, working?.timestamp, working?.live, working?.condition];
+    return [working?.words, working?.timestamp, working?.condition];
   };
-  assert.deepEqual(step(WORKING), ["Looking at the build", line.ts, true, null]);
-  assert.deepEqual(step(AWAITING_USER), ["Looking at the build", line.ts, false, null]);
+  assert.deepEqual(step(WORKING), ["Looking at the build", line.ts, null]);
+  assert.deepEqual(step(AWAITING_USER), ["Looking at the build", line.ts, null]);
 });
 
 // A started update's line is its start's, dated by it, so a restatement moves both.
@@ -368,7 +368,7 @@ test("a started update's status line says the agent's last word with its time", 
 // An own task whose start stopped keeps the line it last said
 // (`server/records/activity.ts`), which its thread shows under the word for why, as it
 // does the line of an update a turn left.
-test("an own task whose start stopped keeps its last line on the thread, no longer live", () => {
+test("an own task whose start stopped keeps its last line on the thread, under the word for why", () => {
   const root = {
     id: "root",
     kind: "comment",
@@ -397,10 +397,7 @@ test("an own task whose start stopped keeps its last line on the thread, no long
     return threadReading(record, "the agent").working;
   };
   const running = working({ state: "running", reason: null });
-  assert.deepEqual(
-    [running.words, running.live, running.condition],
-    [served.start.text, true, null],
-  );
+  assert.deepEqual([running.words, running.condition], [served.start.text, null]);
   // The line is dated by its start, the agent's last word on the task, so a
   // restatement moves both the line and its time; the On it beside it says no age.
   assert.equal(running.timestamp, served.start.ts);
@@ -412,14 +409,11 @@ test("an own task whose start stopped keeps its last line on the thread, no long
   const later = working({ state: "running", reason: null, start: invalidated });
   assert.deepEqual([later.words, later.timestamp], [invalidated.text, invalidated.ts]);
   const waiting = working({ state: "running", reason: "awaiting_user" });
-  assert.deepEqual(
-    [waiting.words, waiting.live, waiting.condition],
-    [served.start.text, false, null],
-  );
+  assert.deepEqual([waiting.words, waiting.condition], [served.start.text, null]);
   const stopped = working({ state: "stalled", reason: "stopped" });
   assert.deepEqual(
-    [stopped.words, stopped.live, stopped.condition],
-    [served.start.text, false, { text: "Stopped", voice: "leaf" }],
+    [stopped.words, stopped.condition],
+    [served.start.text, { text: "Stopped", voice: "leaf" }],
   );
 });
 

@@ -1559,7 +1559,7 @@ test("a held working message says at once that its work ended", async () => {
     running("Checking it", 3),
   );
   const drawn = measured(EMPTY_PLACES, "outlet", asked);
-  assert.equal(shownIn(drawn, "outlet")?.working?.live, true);
+  assert.equal(shownIn(drawn, "outlet")?.working?.condition, null);
   const holding = (now) => shownIn(measured(drawn, "outlet", now), "outlet");
 
   const ended = step("step", 3, "Checking it", { completed_by: "done" });
@@ -1567,7 +1567,6 @@ test("a held working message says at once that its work ended", async () => {
   const held = holding(reading("On to it.", [ended, done]));
   assert.equal(held?.held, true);
   assert.equal(held?.working?.words, "Checking it");
-  assert.equal(held?.working?.live, false);
   assert.equal(held?.working?.condition?.text, "Ended");
 
   const next = holding(
@@ -1580,18 +1579,16 @@ test("a held working message says at once that its work ended", async () => {
     ),
   );
   assert.equal(next?.held, true);
-  assert.equal(next?.working?.live, true, "the agent is still at work here");
-  assert.equal(next?.working?.condition, null);
+  assert.equal(next?.working?.condition, null, "the agent is still at work here");
 
   const unsaid = holding(
     reading("On to it.", [ended, done], {}, [], running(null, null, "second")),
   );
   assert.equal(
-    unsaid?.working?.live,
-    true,
+    unsaid?.working?.condition,
+    null,
     "it took the next message and said no line",
   );
-  assert.equal(unsaid?.working?.condition, null);
 });
 
 // A thread a card holds news of reads as it drew it (deferred-updates.js, `withheld`), so a

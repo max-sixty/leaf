@@ -16,6 +16,7 @@ import {
   FileSystem,
   Layer,
   Option,
+  Predicate,
   Path,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -42,7 +43,7 @@ import {
   pluginRoot,
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
-import { StateHome } from "../storage/state-home";
+import { StateHome, sha256Hex } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
@@ -57,6 +58,7 @@ import {
 } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
+import type { SessionState } from "./schemas";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
@@ -74,6 +76,15 @@ import {
 } from "./turn-end-check";
 import { Wake } from "./wake";
 import { watchBetweenTurns } from "./watch";
+
+/** A call as the page names it: its tool, and the agent's own few words for what it is
+ * for, where the tool takes some. Never its command. */
+const callOf = ({ tool_name, tool_input }: HookPayload) => ({
+  tool: tool_name ?? "a tool",
+  ...(Predicate.isString(tool_input?.["description"]) && {
+    purpose: tool_input["description"],
+  }),
+});
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -297,6 +308,34 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           return;
         }
 
+        // A subagent's call can come after its turn has closed, and opens none.
+        if (
+          event === "PermissionRequest" ||
+          event === "PermissionDenied" ||
+          event === "CallsSettled"
+        ) {
+          const { agent_id, tool_name, tool_input, settled = [] } = payload;
+          const call = callOf(payload);
+          // A turn's id starts with its prompt's, which a subagent's call keeps.
+          const turn = turnIdOf(yield* sessions.readLifecycle(sid));
+          const refused_turn = turn?.split("#")[0] === payload.prompt_id ? turn : null;
+          const key = sha256Hex(
+            JSON.stringify([agent_id ?? null, tool_name, tool_input]),
+          );
+          const over = new Set(settled.map(sha256Hex));
+          yield* sessions.updateState(sid, ({ asks = [], ...state }) => {
+            const next: SessionState =
+              event === "PermissionDenied"
+                ? { ...state, asks, refused: { call, refused_turn } }
+                : event === "PermissionRequest"
+                  ? { ...state, asks: [...asks, { key, call }] }
+                  : // Each key settles one call, the older of two alike.
+                    { ...state, asks: asks.filter((ask) => !over.delete(ask.key)) };
+            return Effect.succeed([next, undefined] as const);
+          });
+          return;
+        }
+
         let unserved: ReadonlyArray<SourceFinding> = [];
         let expected = yield* sessions.readLifecycle(sid);
 
@@ -485,6 +524,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         };
         if (claude) {
           out["waiting"] = waiting;
+          if ((yield* sessions.readState(sid))?.asks?.length) out["asks"] = true;
           const totalQuestions = live.reduce((sum, [, l]) => sum + l.questions, 0);
           if (counted) {
             const title = yield* harnesses.retitle(sid, totalQuestions);

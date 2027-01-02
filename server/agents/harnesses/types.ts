@@ -79,6 +79,14 @@ const HookPayloadSchema = Schema.StructWithRest(
     stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
     // On a Stop: a request that failed or was refused ended the turn, not the agent
     turn_cut: Schema.optional(Schema.Boolean),
+    // Claude Code's permission hooks
+    agent_id: Schema.optional(Schema.NullOr(Schema.String)),
+    tool_name: Schema.optional(Schema.NullOr(Schema.String)),
+    tool_input: Schema.optional(
+      Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    ),
+    // The calls settled since the module last told Leaf (`hooks/claude-code.ts`)
+    settled: Schema.optional(Schema.Array(Schema.String)),
     prompt: Schema.optional(Schema.NullOr(Schema.String)),
     // Antigravity camelCase fields (normalized to canonical snake_case)
     hookEventName: Schema.optional(Schema.NullOr(Schema.String)),

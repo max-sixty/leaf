@@ -7,6 +7,7 @@
  * state (`SESSION_STATE`) decode timestamps directly to `DateTime.Utc`.
  */
 import { Schema } from "effect";
+import { ServedCall } from "../records/served-readings";
 import { isRfc3339 } from "../platform/rfc3339";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
 import { defineRecord, tolerantOptional } from "../storage/records";
@@ -196,7 +197,22 @@ export const ANTIGRAVITY_ENDPOINT = defineRecord({
  * from another Leaf version falls back to `undefined` instead of discarding the
  * rest of the state.
  */
+/** The call that waits for the user in the agent's own window: one a dialog asks about, or
+ *  one the harness refused in `refused_turn`. */
+export const HeldCallSchema = Schema.Struct({
+  call: ServedCall,
+  refused_turn: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+export type HeldCall = typeof HeldCallSchema.Type;
+
 const SessionStateSchema = Schema.Struct({
+  /** The calls dialogs ask about, oldest first as the harness shows them, each until it is
+   *  settled, by a digest of its agent, tool and input, which can hold a token. */
+  asks: tolerantOptional(
+    Schema.Array(Schema.Struct({ key: Schema.String, call: ServedCall })),
+  ),
+  /** The last call the harness refused. */
+  refused: tolerantOptional(HeldCallSchema),
   hooksRan: tolerantOptional(Schema.Boolean),
   hookRoot: tolerantOptional(Schema.String),
   pointed: tolerantOptional(PointedPagesSchema),

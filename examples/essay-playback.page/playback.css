@@ -210,6 +210,10 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+/* Above the steps, whose height changes, so the next dot stays where it is aimed at. */
+#playback-time {
+  margin-bottom: 20px;
+}
 #playback-time svg {
   display: block;
   width: 100%;

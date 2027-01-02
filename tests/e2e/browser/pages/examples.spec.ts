@@ -795,3 +795,24 @@ test("a link into the orders log keeps the filters it showed across a reload", a
   await expect(log.getByRole("combobox", { name: "Shard" })).toHaveValue("s0");
   await expect(opened).toHaveAttribute("aria-expanded", "true");
 });
+
+test("the essay's dots stay where they stand as each is picked", async ({
+  browser,
+  serve,
+}) => {
+  const { url } = await serve.authored("essay-playback");
+  for (const width of [1440, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 } });
+    const page = await openPage(await context.newPage(), url);
+    const dots = page.locator("#playback .pick");
+    await dots.first().scrollIntoViewIfNeeded();
+    const stood = await dots.first().boundingBox();
+    // The two left out stand under a neighbor on a phone.
+    for (const index of [1, 2, 5, 6]) {
+      await dots.nth(index).click();
+      await expect(dots.nth(index)).toHaveClass(/now/);
+      expect((await dots.first().boundingBox())!.y).toBe(stood!.y);
+    }
+    await context.close();
+  }
+});

@@ -34,6 +34,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // An author's box that scrolls with no mark of its own, while the page prints
   // (dom/printing.js; state.css, "Paper can't scroll").
   opensOnPaper: "data-lf-opens-on-paper",
+  // A large dark ground while the page prints, whose ink is `saved`, and a mark on one,
+  // whose color is `kept` (dom/printing.js; state.css, "A browser leaves grounds").
+  groundOnPaper: "data-lf-ground-on-paper",
   moreBefore: "data-lf-more-before",
   moreAfter: "data-lf-more-after",
   scrollDirection: "data-lf-scroll-direction",

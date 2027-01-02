@@ -769,3 +769,38 @@ test(
     await expect(page.locator("#across")).toHaveAttribute("style", author!);
   },
 );
+
+test(
+  "paper keeps the colors that say something and saves the ink of large grounds",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Paper",
+        `<style>body { background: #faf7ef; }</style>
+      <p id="tint" style="background:#f6e2a8">Free</p>
+      <div id="panel" style="background:#1d2b4a;color:#fff"><p>Words</p><i id="chip" style="background:#b33">Late</i></div>`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    const adjust = (selector: string) =>
+      page
+        .locator(selector)
+        .evaluate((el) => getComputedStyle(el).getPropertyValue("print-color-adjust"));
+    expect(await adjust("#tint")).toBe("exact");
+    expect(await adjust("#panel")).toBe("economy");
+    expect(await adjust("#chip")).toBe("exact");
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
+    await page.emulateMedia({ media: null });
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      "rgb(250, 247, 239)",
+    );
+  },
+);

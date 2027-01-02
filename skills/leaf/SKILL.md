@@ -190,6 +190,10 @@ done, what is the user's next step (if any), and any caveat before relying on it
 - “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
   run it against production data. The page asks whether to commit it.”
 
+The user may read only the latest of these messages. So until they have answered or read
+it, each one also names what still waits on them and any news that changes something they
+decided, such as what it breaks, even where a thread or an earlier message says so.
+
 Put follow-on questions (such as whether to commit) on the page. Include the exact `url`
 (or `sidecar_url` when printed). In Claude Code, keep any message sent before a tool call
 under 200 characters so its URL is not summarized away. Open the page in Claude Desktop's

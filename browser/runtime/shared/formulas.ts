@@ -27,15 +27,17 @@ export const isFormula = (element: Element): boolean =>
 // they draw nothing of their own: a formula takes the size and ink of the words around
 // it rather than code's face, and a display formula stands in no code block's frame,
 // keeping the block's room and scrolling in it where it is too wide for the column. A
-// formula can't wrap, so the block is contained: it asks what holds it for no width,
-// and a wide formula scrolls rather than widening a flex item or a grid track.
+// formula can't wrap, so the block is a grid whose one column may shrink to nothing: it
+// asks a table cell or flex row for the formula's width, and where there is less room the
+// formula scrolls rather than widening what holds it.
 // Copy stands over the end of a code block's first line, where a formula has its number,
 // so the `<code>` ends in the room of Copy's seat (`.lf-code-copy`, integration.css). The
 // `<pre>`, which holds the Tab stop, is the one scroller, and a wide formula would run over
 // padding of its own, so the `<code>` is as wide as the formula and its room scrolls too.
-// It is a table because that is as wide as its block or, where wider, its content, and
-// because a numbered formula's own table, whose outer cells take half its width each to
-// center the formula, has WebKit ask for endless width unless it stands in a table's cell.
+// The span in it is a table because a numbered formula's own table, whose outer cells take
+// half its width each to center the formula, has WebKit ask for endless width unless it
+// stands in a table's cell. The `<code>` can't be that table: one in an author's table
+// cell inherits `border-collapse`, which drops its padding.
 const COPY_ROOM =
   "calc(var(--lf-block-control-inset) + var(--lf-code-copy-box) + var(--lf-clear))";
 const WRAPPING = `
@@ -54,16 +56,18 @@ pre:has(> code[${FORMULA_PAINT}="display"]) {
   padding-right: 0;
   white-space: normal;
   overflow-x: auto;
-  contain: inline-size;
-}
-code[${FORMULA_PAINT}="display"] > * {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 code[${FORMULA_PAINT}="display"] {
-  display: table;
+  display: block;
   box-sizing: border-box;
-  width: 100%;
+  min-width: max-content;
   padding-right: ${COPY_ROOM};
+}
+code[${FORMULA_PAINT}="display"] > * {
+  display: table;
+  width: 100%;
 }`;
 
 // Temml sets a numbered formula as a table as wide as its block, with the number in the

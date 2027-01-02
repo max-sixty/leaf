@@ -11,14 +11,13 @@ import {
   liveWidgetQuestions,
   questionContexts,
   questionPlaceNames,
-  updateTask,
   type Question,
   type Task,
 } from "./work/source.js";
 import { deriveEventId } from "../shared/event-id.js";
 import { foldedRecordValue } from "../shared/question.js";
 import { turnMessage } from "../shared/thread-readings.js";
-import { collection, ended, on, rowList } from "../shared/work-status.js";
+import { collection, ended, on, rowList, updateTask } from "../shared/work-status.js";
 import { isAway, isUnclaimed } from "./unclaimed.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import {
@@ -237,6 +236,7 @@ interface SemanticEffective {
   view: PageView | null;
   undone: Map<string, Undoing>;
   sending: string[];
+  unsent: boolean;
   activity: AuthoritativeState["activity"] | null;
 }
 
@@ -524,10 +524,9 @@ function localWorkLists(
   };
 }
 
-/* The tasks this tab's sends open before the server has read them, in the served
- * task's shape (server/records/tasks.ts, `updateTask`): the answer a message it is
- * sending is owed, one per thread for the newest, as the server's reply to the newest
- * answers every message before it. Each local workflow names the task it serves. */
+/* The tasks this tab's sends open before the server has read them (`updateTask`): the
+ * answer a message it is sending is owed, one per thread for the newest, as the server's
+ * reply to the newest answers every message before it. Each local workflow names the task it serves. */
 function localUpdates(workflows: readonly Workflow[]) {
   const newest: Map<string | null, Workflow> = new Map();
   for (const workflow of workflows)
@@ -829,6 +828,10 @@ export function createSemanticApplication({
     };
     const unclaimed = isUnclaimed(state);
     const away = isAway(state);
+    // Whether a gesture the log hasn't taken can't get through now, however it is drawn.
+    const unsent = (entry: LedgerEntry) =>
+      SENDING.has(entry.state) &&
+      (reach.reach !== "reached" || (missed && !entry.launching));
     // A send this tab has not delivered, in the served workflow's shape. It serves a task
     // of its own until `localUpdates` names the thread's newest.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -850,7 +853,6 @@ export function createSemanticApplication({
         delivered: false,
         ts: turn.ts ?? null,
         detail: null,
-        detail_seq: null,
         agent: null,
         session: null,
         delivery_seq: null,
@@ -862,9 +864,7 @@ export function createSemanticApplication({
         launching: entry.launching,
         unclaimed,
         away,
-        unsent:
-          SENDING.has(entry.state) &&
-          (reach.reach !== "reached" || (missed && !entry.launching)),
+        unsent: unsent(entry),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -957,6 +957,7 @@ export function createSemanticApplication({
       sending: unresolved
         .filter((entry) => SENDING.has(entry.state))
         .map((entry) => entry.event.attempt),
+      unsent: unresolved.some(unsent),
       activity: state?.activity ?? null,
     };
   }

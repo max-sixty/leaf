@@ -135,7 +135,12 @@ import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { SourceDrawn } from "./records/leaf-root.js";
 import { KeepTypedInputs } from "./records/typed-inputs.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import { DocumentConfig, HostAvailable, runtimeAtoms } from "./state/context.js";
+import {
+  COPY_LINE,
+  DocumentConfig,
+  HostAvailable,
+  runtimeAtoms,
+} from "./state/context.js";
 import {
   AnchoredCommentBox,
   IsBoxOpen,
@@ -334,12 +339,12 @@ const ChromeRoot = Html.component({
         // A live page's status, which paints the tab (panel/page-status.js), and the
         // page's jumps to its top and bottom, ahead of Go-to's chips, which name them
         // (panel/page-keys/go-to-jumps.js). An export has neither, and says once, where the
-        // floating panel's row would stand, that it sends nothing, in place of a
-        // reason at each control.
+        // floating panel's row would stand, that it sends nothing.
         h.reads.hostAvailable
           ? PageStatus(h, {})
           : h.p
               .class("lf-ui lf-copy-line")
+              .attr("id", COPY_LINE)
               .children("This is a copy. To respond, reply to whoever sent it."),
         h.reads.hostAvailable ? GoToJumps(h, {}) : null,
         // Capture area's way in and the capture standing

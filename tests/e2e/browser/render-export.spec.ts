@@ -149,9 +149,7 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ browserName, isolatedSession: session, page, serve }) => {
     const served = await serve(QUESTION_PAGE);
-    await openExport(page, session, served.pageDir, "addition.html", {
-      missingBrowser: true,
-    });
+    await openExport(page, session, served.pageDir, "addition.html");
     const line = page.getByText(
       "This is a copy. To respond, reply to whoever sent it.",
     );
@@ -162,6 +160,9 @@ test(
     await page.keyboard.press(nextControl(browserName));
     await page.keyboard.type("Portrait sketch");
     await expect(field).toHaveJSProperty("value", "");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("placeholder", "Something else…");
+    await expect(field).toHaveAccessibleDescription(await line.innerText());
 
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 600 });
@@ -199,6 +200,10 @@ test("exported workspace tabs open new evidence below the pinned strip", async (
   );
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   await openExport(page, session, served.pageDir, "evidence.html");
+  // A page that fills the window ends above the line at its foot.
+  const copyLine = await boxOf(page.locator(".lf-copy-line"));
+  const main = await boxOf(page.locator("main"));
+  expect(main.y + main.height).toBeLessThan(copyLine.y + 1);
   await page.getByRole("tab", { name: "Review", exact: true }).click();
   await page.locator("#first p").nth(3).hover();
   await page.mouse.wheel(0, 150);
@@ -462,7 +467,9 @@ test("a copy's forms keep their words and say how to answer", async ({
       page.locator("#find input"),
     ];
     if (runtime) {
-      for (const field of [note, diet, find]) await field.fill("Nut allergy");
+      for (const field of [diet, find]) await field.fill("Nut allergy");
+      // An answer the playground would send is closed, since its button is.
+      await expect(note).not.toBeEditable();
       await lunch.check();
     }
     for (const field of [note, find, diet]) await field.press("Enter");
@@ -473,7 +480,7 @@ test("a copy's forms keep their words and say how to answer", async ({
       expect(await saysWhy(page, button), `${kind}: ${selector}`).toBe(!runtime);
     }
     await page.locator("#elsewhere input").fill("barn");
-    for (const field of [note, diet, find])
+    for (const field of [diet, find])
       await expect(field).toHaveValue(runtime ? "Nut allergy" : "");
     await expect(lunch).toBeChecked({ checked: runtime });
     await page.locator("#elsewhere button").click();

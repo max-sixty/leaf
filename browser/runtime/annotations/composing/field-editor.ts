@@ -63,6 +63,10 @@ const ownerStep: StateEffectType<{ run: OwnerStep; back: OwnerStep }> =
 
 const hooks = new Compartment();
 const editable = new Compartment();
+const edits = (readOnly: boolean) => [
+  EditorState.readOnly.of(readOnly),
+  EditorView.editable.of(!readOnly),
+];
 const histories = new Compartment();
 const attributes = new Compartment();
 
@@ -178,7 +182,7 @@ export function fieldState(words: FieldWords, field: FieldConfiguration) {
         leaves: opensElsewhere,
         picture: (src) => (isCanonicalMediaUrl(src) ? scopedMediaUrl(src) : src),
       }),
-      editable.of(EditorState.readOnly.of(field.readOnly)),
+      editable.of(edits(field.readOnly)),
       attributes.of(EditorView.contentAttributes.of(field.attributes)),
     ],
   });
@@ -201,13 +205,13 @@ export function fieldState(words: FieldWords, field: FieldConfiguration) {
 export const rebind = (field: FieldConfiguration) => ({
   effects: [
     hooks.reconfigure(fieldExtensions(field)),
-    editable.reconfigure(EditorState.readOnly.of(field.readOnly)),
+    editable.reconfigure(edits(field.readOnly)),
     attributes.reconfigure(EditorView.contentAttributes.of(field.attributes)),
   ],
   annotations: isolateHistory.of("after"),
 });
 export const readOnly = (on: boolean) => ({
-  effects: editable.reconfigure(EditorState.readOnly.of(on)),
+  effects: editable.reconfigure(edits(on)),
 });
 export const contentAttributes = (wanted: Record<string, string>) => ({
   effects: attributes.reconfigure(EditorView.contentAttributes.of(wanted)),

@@ -1279,6 +1279,10 @@ const isPreset = (node: SourceElement, id: string | undefined) =>
   node.attrs.command === "--set";
 const isControl = ({ tag }: SourceElement) =>
   ["input", "select", "textarea"].includes(tag);
+const takesWords = (node: SourceElement) =>
+  node.tag === "textarea" ||
+  (node.tag === "input" &&
+    ["", "text", "search", "email", "url", "tel"].includes(attrOf(node, "type")));
 
 // An option draws itself where it holds any element but its radio button, its `<small>`, and
 // its name where that wears the recommendation's chip.
@@ -1353,6 +1357,7 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
 
   // A `for` or a `form` may name what comes after it.
   const submits: { node: SourceElement; form: SourceElement }[] = [];
+  const written = new Map<SourceElement, SourceElement>();
   const drawn = new Set<SourceElement>();
   for (const { node, around } of all) {
     const radio = node.tag === "label" && node.attrs.for && radios.get(node.attrs.for);
@@ -1362,6 +1367,7 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
         ? forms.find(({ attrs }) => attrs.id === node.attrs.form)
         : around.find(({ tag }) => tag === "form");
     if (form && sends(node, form)) submits.push({ node, form });
+    if (form && takesWords(node)) written.set(node, form);
     if (
       ["button", "form"].includes(node.tag) ||
       isControl(node) ||
@@ -1381,6 +1387,8 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
   return {
     submits: submits.map(({ node }) => node),
     sent: submits[0]?.form,
+    /** The fields that take words, each with its form. */
+    written,
     said,
     picks,
     drawn,
@@ -2018,6 +2026,7 @@ export const Playground = Html.component({
     const {
       submits,
       sent: sending,
+      written,
       said,
       picks,
       drawn,
@@ -2059,6 +2068,8 @@ export const Playground = Html.component({
       renderSource(h, node, {
         attrs: {
           ...(!interactive && { disabled: true }),
+          // Words for an answer that can't be sent, as in a copy, would be lost.
+          ...(!ready && written.get(node) === sending && { readonly: true }),
           "data-lf-playground-would": wouldBe(node),
         },
       });

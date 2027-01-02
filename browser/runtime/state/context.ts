@@ -211,6 +211,8 @@ export const runtimeAtoms = Object.freeze({
 export const HostAvailable = UiAtom.share(runtimeAtoms.hostAvailable, {
   name: "HostAvailable",
 });
+/** The id of the line where a page without its server says so (document-root.ts). */
+export const COPY_LINE = "lf-copy-line";
 
 // Whether a host capability, such as a bound file, a connection or the model, can
 // reach the page's server: a live page's, not an export's or a capture's.

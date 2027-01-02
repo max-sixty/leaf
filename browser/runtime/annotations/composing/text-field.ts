@@ -1024,6 +1024,8 @@ class LeafText extends HTMLElement {
       autocorrect: "on",
       autocapitalize: "sentences",
       "aria-multiline": "true",
+      // Words that can't be edited still hold the focus.
+      tabindex: "0",
     };
     if (this.placeholder) attributes["aria-placeholder"] = this.placeholder;
     const label = this.getAttribute("aria-label");

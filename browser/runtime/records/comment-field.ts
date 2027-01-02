@@ -103,7 +103,7 @@ import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 import type { AtomRead } from "../base/state-atom.js";
-import { HostAvailable } from "../state/context.js";
+import { COPY_LINE, HostAvailable } from "../state/context.js";
 import {
   activeDraft,
   draftAtom,
@@ -1361,7 +1361,7 @@ const CommentFieldNoDeps = Html.component({
     const offered = !resting ? "" : props.enters === undefined ? "" : props.enters;
     const press = offered === null || typeof offered === "string" ? null : offered;
     const suffix =
-      !advertises || offered === null
+      !advertises || offered === null || props.closed
         ? ""
         : place.here
           ? sendKey
@@ -1743,7 +1743,10 @@ export const WidgetField = Html.component({
         content: "text",
         ring: framed ? "box" : "surface",
         shelf: "under",
-        ...(offers && { marks: { id: words, "data-final-focus": row } }),
+        marks: {
+          ...(!h.reads.hostAvailable && { "aria-describedby": COPY_LINE }),
+          ...(offers && { id: words, "data-final-focus": row }),
+        },
       },
       onEmit: (event) =>
         event._tag === "Edited"

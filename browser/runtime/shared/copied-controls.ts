@@ -94,7 +94,6 @@ const sends = (form: HTMLFormElement, by?: Element | null) =>
 export function holdUnsent(event: SubmitEvent): void {
   const { submitter } = event;
   if (
-    event.defaultPrevented ||
     submitter?.matches(DISMISSES) ||
     sends(event.target as HTMLFormElement, submitter)
   )

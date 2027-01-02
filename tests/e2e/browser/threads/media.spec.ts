@@ -569,14 +569,15 @@ test("Left and Right step through the images the page opens", async ({
 });
 
 test(
-  "an image grows from its place on the page, and a close on the way ends it",
+  "an image grows from its place on the page, which stays empty while the image shows",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     // A cropped picture, and a growth that lasts a minute, so each reading places it.
     const served = await serve(
       leafPage(
         "Images",
-        `<h1>Images</h1><p><img id="solo" src="${SHOT_SRC.after}" alt="Solo"></p>`,
+        `<h1>Images</h1><p><img id="solo" src="${SHOT_SRC.after}" alt="Solo"></p>` +
+          `<p><img src="${SHOT_SRC.before}" width="120" height="60" alt="Next"></p>`,
         {
           head: "<style>:root{--lf-motion-fold:60s}#solo{width:90px;height:90px;object-fit:cover}</style>",
         },
@@ -610,6 +611,20 @@ test(
     expect((await at(0.3)).width).toBeGreaterThan(start.width);
 
     await closeEsc(page, viewer);
+    await expect(solo).toHaveCSS("opacity", "1");
+
+    // The page shows through the viewer's ground, so its copy stays out of sight after
+    // the growth, until the viewer shows another image.
+    await solo.click();
+    await expect(shown).toBeVisible();
+    await shown.evaluate((image) => {
+      for (const played of image.getAnimations()) played.finish();
+    });
+    await rendered(page);
+    expect((await shown.boundingBox())!.width).toBeGreaterThan(place.width);
+    await expect(solo).toHaveCSS("opacity", "0");
+    await page.keyboard.press("ArrowRight");
+    await expect(shown).toHaveAttribute("alt", "Next");
     await expect(solo).toHaveCSS("opacity", "1");
   },
 );

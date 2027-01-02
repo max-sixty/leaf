@@ -512,6 +512,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+    animation: lf-media-ground var(--lf-motion-fold) var(--lf-motion-ease);
   }
   .lf-media-viewer::backdrop {
     background: transparent;
@@ -662,7 +663,11 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      a failure notice stands in the stage. Once PhotoSwipe takes over, its backdrop
      alone dims the page. */
   .lf-media-viewer-stage[data-lf-preparing] {
-    background: color-mix(in srgb, var(--lf-paper) 80%, transparent);
+    background: color-mix(
+      in srgb,
+      var(--lf-paper) calc(0.8 * var(--lf-media-ground)),
+      transparent
+    );
   }
   .lf-media-viewer-status {
     max-width: 48ch;
@@ -710,7 +715,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-media-viewer .pswp {
     position: absolute;
-    --pswp-bg: var(--lf-paper);
+    --pswp-bg: color-mix(in srgb, var(--lf-paper) var(--lf-media-ground), transparent);
     --pswp-root-z-index: 0;
   }
   .lf-command-reference-preference {
@@ -1955,5 +1960,18 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     &.lf-chrome :is([aria-pressed="true"], [aria-checked="true"], [aria-current]) {
       border-color: Highlight !important;
     }
+  }
+}
+/* How much of the image viewer's ground stands. One fade from the viewer's opening, which
+   the stage's ground and PhotoSwipe's both take, so the page dims once however long the
+   image takes to decode. */
+@property --lf-media-ground {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 100%;
+}
+@keyframes lf-media-ground {
+  from {
+    --lf-media-ground: 0%;
   }
 }

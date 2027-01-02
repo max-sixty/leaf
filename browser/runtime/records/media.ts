@@ -88,7 +88,6 @@ import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
 import { nativeLayers } from "../dom/layer-stack.js";
 import { clippedPlace } from "../dom/geometry.js";
-import { hasArea } from "../lib/rect.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { TitleWhereCut } from "../lib/tooltip.js";
 import { byRenderedOrder, closestAcross } from "../shared/shadow-tree.js";
@@ -750,9 +749,9 @@ const Prepare = Mount.makeStream(
     ),
 );
 
-// Grow the image `pswp` shows from its `picture` on the page while the viewer's ground
-// fades in, and return what plays. The image starts as the page draws it, fitted,
-// rounded and cropped alike, with the page's own copy out of sight, so the user sees one
+// Grow the image `pswp` shows from its `picture` on the page, and return what plays. The
+// image starts as the page draws it, fitted, rounded and cropped alike, and the page's
+// own copy stays out of sight until the caller cancels what plays, so the user sees one
 // picture move. It plays over an image already open at its fit, so a key or press on the
 // way does what it always does, where PhotoSwipe's own opening leaves taps and its
 // close unheard until it ends.
@@ -762,7 +761,7 @@ const Prepare = Mount.makeStream(
 const grow = (pswp: PhotoSwipe, picture: Element) => {
   const image = pswp.currSlide!.content.element!;
   const seen = clippedPlace(picture, new Map());
-  if (!seen || !hasArea(seen)) return [];
+  if (!seen) return [];
   const from = picture.getBoundingClientRect();
   const to = image.getBoundingClientRect();
   const { objectFit, objectPosition, borderRadius, border, padding } =
@@ -783,11 +782,10 @@ const grow = (pswp: PhotoSwipe, picture: Element) => {
   // The crop ends outside the image's box, which shows its shadow.
   const inViewer = { objectFit, objectPosition, clipPath: "inset(-100px)" };
   const ms = motionTime("--lf-motion-fold");
-  return [
-    motion(image, [onPage, inViewer], ms),
-    motion(picture, { opacity: [0, 0] }, ms),
-    motion(pswp.bg!, [{ opacity: 0 }, {}], ms),
-  ];
+  const hidden = motion(picture, { opacity: [0, 0] }, ms);
+  // Held until the caller cancels it, since the page shows through the viewer's ground.
+  hidden?.pause();
+  return [motion(image, [onPage, inViewer], ms), hidden];
 };
 
 // Show a prepared image in a PhotoSwipe of its own, which fits it to the stage the
@@ -874,12 +872,6 @@ const Inspect = Mount.makeStream(
             }),
         );
         pswp.addFilter("useContentPlaceholder", () => false);
-        // The image has decoded, so it stands at once, where PhotoSwipe has Safari decode
-        // it again first.
-        pswp.on("contentAppend", (event) => {
-          event.preventDefault();
-          event.content.appendImage();
-        });
         pswp.on("keydown", (event) => {
           // PhotoSwipe owns only native panning in the active viewer. Leaf owns zoom,
           // cancellation and scopes, and Tab stays the browser's. Its document listener
@@ -912,6 +904,9 @@ const Inspect = Mount.makeStream(
         };
         pswp.on("zoomPanUpdate", ({ slide }) => tellZoom(slide));
         pswp.init();
+        // PhotoSwipe has Safari decode the image again before it stands. It has decoded.
+        const content = pswp.currSlide?.content;
+        if (content?.isDecoding) content.appendImage();
         // Modality belongs to the containing native dialog, not a second ARIA dialog.
         pswp.element?.removeAttribute("role");
         pswp.element?.removeAttribute("aria-modal");

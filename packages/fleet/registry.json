@@ -40,7 +40,7 @@
         }
       },
       "fleet-order": {
-        "description": "How the agent holding a Fleet page orders its sessions. `goals` are what the user is working towards: each a short `id` that stays the same from order to order, a `title`, and a line on where it stands now (`says`). `order` ranks the sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the `id` of the goal it serves (`goal`), the agent's reason for its place (`why`), whether it has done all the user asked of it (`finished`, with the `turn` its pages' listings named then), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, puts the goals with a question first, by the ranks of the sessions asking, and shows a session's reason until what waits on the user there changes. A finished session with nothing in hand or waiting stands under Finished, with its reason and an × that asks to end it, until it takes another turn.",
+        "description": "How the agent holding a Fleet page orders its sessions. `goals` are what the user is working towards: each a short `id` that stays the same from order to order, a `title`, and a line on where it stands now (`says`). `order` ranks the sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the `id` of the goal it serves (`goal`), the agent's reason for its place (`why`), whether it has done all the user asked of it (`finished`), the `turn` its pages' listings named when the agent gave the reason, and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, puts the goals with a question first, by the ranks of the sessions asking, and shows a session's reason until what waits on the user there changes, or, while it is at rest with nothing waiting, until it takes another turn. A finished session with nothing in hand or waiting stands under Finished, with its reason and an × that asks to end it, until it takes another turn.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet order.ts set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.ts rows` listed them and records what the agent read."
         },
@@ -90,14 +90,10 @@
                     "minLength": 1
                   },
                   "finished": {
-                    "type": "object",
-                    "properties": {
-                      "turn": {
-                        "type": ["string", "null"]
-                      }
-                    },
-                    "required": ["turn"],
-                    "additionalProperties": false
+                    "type": "boolean"
+                  },
+                  "turn": {
+                    "type": ["string", "null"]
                   },
                   "waiting": {
                     "type": "object",
@@ -119,7 +115,7 @@
                     "additionalProperties": false
                   }
                 },
-                "required": ["session", "title", "why", "waiting"],
+                "required": ["session", "title", "why", "turn", "waiting"],
                 "additionalProperties": false
               }
             }
@@ -129,7 +125,7 @@
         }
       },
       "fleet-sessions": {
-        "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session that ran `sessions.ts` to list them, or null where no session did, and a new session starts in its harness unless the user picks another. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu. `models` holds, by harness, the models it offers a new session, as it names them, which New session offers.",
+        "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session that ran `sessions.ts` to list them, or null where no session did, and a new session starts in its harness unless the user picks another. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, every worktree and branch in its row's menu, and, on the row of a session finished or quiet, how far its work is from landing. `models` holds, by harness, the models it offers a new session, as it names them, which New session offers.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.ts watch`, as the fleet package's instructions say, rather than by hand."
         },
@@ -183,9 +179,15 @@
                           "type": "integer",
                           "minimum": 0
                         },
-                        "landed": {
-                          "description": "Whether it has commits the default branch lacks, nothing uncommitted, and nothing that merging it would change, as after a squash merge. It stays true when later work changes the same lines. A worktree or branch with no commits of its own, whether never started or merged whole, is false with no lines.",
-                          "type": "boolean"
+                        "state": {
+                          "description": "How far its work has got: `uncommitted`, with changed or untracked files; `unpushed`, with commits no branch on `origin` holds; `pushed`, with commits the default branch lacks; `landed`, where merging it would change nothing, as after a squash merge, which stays so when later work changes the same lines; or `unchanged`, with no commits of its own, whether never started or merged whole.",
+                          "enum": [
+                            "uncommitted",
+                            "unpushed",
+                            "pushed",
+                            "landed",
+                            "unchanged"
+                          ]
                         }
                       },
                       "required": [
@@ -194,7 +196,7 @@
                         "branch",
                         "added",
                         "removed",
-                        "landed"
+                        "state"
                       ],
                       "additionalProperties": false
                     }

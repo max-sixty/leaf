@@ -174,7 +174,8 @@ import {
   type FleetPage,
   type FleetRequest,
   fleetRequests,
-  finishedAs,
+  leftAs,
+  atStake,
   launchedSessions,
   isHeld,
   isParked,
@@ -280,7 +281,8 @@ const AgentPlaceSchema = Schema.Struct({
   rank: Schema.Number,
   why: Schema.String,
   goal: Schema.NullOr(Schema.String),
-  finished: Schema.NullOr(Schema.Struct({ turn: Schema.NullOr(Schema.String) })),
+  finished: Schema.Boolean,
+  turn: Schema.NullOr(Schema.String),
   waiting: WaitingSchema,
 });
 const GoalSchema = Schema.Struct({
@@ -974,7 +976,7 @@ type RowLines = {
   readonly counters?: readonly PriorityCounter[];
   readonly subtitle: RowSubtitle | null;
   readonly ts: string | null;
-  readonly changes?: FleetSession["changes"];
+  readonly changes?: FleetSession["changes"] | undefined;
 };
 
 /** A row's parts: its mark, title, and unread dot and counts, over its subtitle and what its
@@ -994,7 +996,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
     changes = [],
   } = row;
   const age = liveAge(h, ts);
-  const open = changes.filter(({ landed }) => !landed);
+  const open = changes.filter(({ state }) => state !== "landed");
   const added = open.reduce((sum, change) => sum + change.added, 0);
   const removed = open.reduce((sum, change) => sum + change.removed, 0);
   const words =
@@ -1006,7 +1008,13 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
         subtitle.voice === "interface" ? undefined : subtitle.voice,
       )
       .attr("data-lf-tone", subtitle.tone === "default" ? undefined : subtitle.tone)
-      .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
+      .children(
+        subtitle.stake
+          ? h.span.attr("data-lf-tone", "warn").children(subtitle.stake, " · ")
+          : null,
+        subtitle.text,
+        subtitle.dated && age ? [" ", age] : null,
+      );
   return [
     // A session without a page has no standing to mark, and keeps the mark's room.
     beneath
@@ -1084,7 +1092,7 @@ function menuHead(
  *  directory where HEAD is detached. */
 function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
   const listed = changes.filter(
-    ({ added, removed, landed }) => landed || added > 0 || removed > 0,
+    ({ added, removed, state }) => state === "landed" || added > 0 || removed > 0,
   );
   if (listed.length === 0) return null;
   const several = new Set(listed.map(({ repository }) => repository)).size > 1;
@@ -1094,7 +1102,7 @@ function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
     .attr("role", "list")
     .attr("aria-label", "Changes")
     .children(
-      listed.map(({ path, repository, branch, added, removed, landed }) => {
+      listed.map(({ path, repository, branch, added, removed, state }) => {
         const own = branch ?? path?.split("/").at(-1) ?? "";
         const name = several ? `${repository} · ${own}` : own;
         return h.div
@@ -1105,7 +1113,7 @@ function changeList(h: Html.H<FleetMessage>, changes: FleetSession["changes"]) {
               .class("lf-fleet-pop-change-name")
               .onMount(TitleWhereCut({}))
               .children(name),
-            landed
+            state === "landed"
               ? h.span.class("lf-fleet-landed").children("landed")
               : lineCounts(h, added, removed),
           );
@@ -1393,7 +1401,7 @@ const endingOf = (entry: RailEntry, requests: readonly FleetRequest[]) =>
 /** What the session holding the entry has changed, as the machine's list says of the id
  *  its pages' listings name, since they name no harness. */
 const changesOf = (entry: RailEntry, running: readonly FleetSession[]) =>
-  running.find(({ session }) => session === entry.session)?.changes ?? [];
+  running.find(({ session }) => session === entry.session)?.changes;
 
 /** A page's row: two lines where it stands for its entry, a session holding it alone or
  *  a page no session holds (`entry`), and one line beneath its session's row, which says
@@ -1415,6 +1423,7 @@ function renderPageRow(
   const asked =
     request && requestLine(request, ending ? "End requested" : "Close requested");
   const { standing } = entry?.entry ?? page;
+  const changes = entry ? changesOf(entry.entry, options.running) : undefined;
   return drawRow(
     h,
     page.page_key,
@@ -1426,9 +1435,16 @@ function renderPageRow(
         counters: priorityCounters([page], entry?.entry ?? null),
         subtitle:
           asked ??
-          (entry ? rowSubtitle(entry.entry, group, entry.options.reason) : null),
+          (entry
+            ? rowSubtitle(
+                entry.entry,
+                group,
+                entry.options.reason,
+                atStake(entry.entry, changes),
+              )
+            : null),
         ts: request?.asked ?? entry?.entry.standing.ts ?? null,
-        changes: entry ? changesOf(entry.entry, options.running) : [],
+        changes,
       },
       place: entry ? undefined : "beneath",
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
@@ -1472,6 +1488,7 @@ function renderSession(
 ) {
   const { standing, pages } = entry;
   const ending = endingOf(entry, options.requests);
+  const changes = changesOf(entry, options.running);
   return [
     drawRow(
       h,
@@ -1483,9 +1500,14 @@ function renderSession(
           counters: priorityCounters([], entry),
           subtitle: ending
             ? requestLine(ending, "End requested")
-            : rowSubtitle(entry, options.group, options.reason),
+            : rowSubtitle(
+                entry,
+                options.group,
+                options.reason,
+                atStake(entry, changes),
+              ),
           ts: ending?.asked ?? standing.ts,
-          changes: changesOf(entry, options.running),
+          changes,
         },
         place: "session",
         unparks: options.showInlineUnpark ? entry : null,
@@ -2445,7 +2467,6 @@ export const Fleet = Html.component({
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
         const band = order[entry.key]?.band ?? entry.band;
-        const outcome = entryParked ? null : finishedAs(entry, latest);
         const options = {
           ...rowOptions,
           held:
@@ -2455,10 +2476,9 @@ export const Fleet = Html.component({
             isHeld(entry, order),
           parked: entryParked,
           showInlineUnpark: section.showInlineUnpark,
-          finished: outcome !== null,
+          finished: !entryParked && entry.session !== null && entry.band === "finished",
           reason:
-            outcome ??
-            (group !== "repo" &&
+            group !== "repo" &&
             !entryParked &&
             (band === "new" || band === "needs_attention" || band === "unread")
               ? (agentReason(
@@ -2466,7 +2486,9 @@ export const Fleet = Html.component({
                   ranks,
                   heldFor(model)?.waiting[entry.key] ?? entry.waiting,
                 ) ?? waitingTitle(entry.pages))
-              : null),
+              : entryParked
+                ? null
+                : leftAs(entry, latest),
         };
         return entry.pages.length > 1
           ? renderSession(h, entry, options)

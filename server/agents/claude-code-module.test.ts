@@ -413,6 +413,7 @@ const expectBand = (cc: CC, expected: Array<Array<string>>) =>
     `band ${JSON.stringify(expected)}`,
   );
 
+const REMOVED = "Leaf was updated or removed · Run /reload-plugins.";
 const waitPause = (
   cc: CC,
   says = "Leaf paused · Tries again at your next message or /reload-plugins.",
@@ -749,7 +750,9 @@ withClaudeCode("agents/claude-code-module", (it) => {
                   d,
                   "printf 'error: launcher failed\\nhint: try\\n' >&2\nexit 255",
                 )
-              : Effect.void,
+              : failure === "spawn"
+                ? recordLauncher(d)
+                : Effect.void,
           { throwSpawn: failure === "spawn" },
           true,
         );
@@ -765,7 +768,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
           expect(diag).toBe(
             "the pages follower exited with code 255: error: launcher failed\nhint: try",
           );
-        yield* waitPause(cc);
+        yield* waitPause(cc, failure === "startup" ? REMOVED : undefined);
       }),
   );
 
@@ -1087,7 +1090,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
           expect(diag.startsWith("Leaf's UserPromptSubmit hook failed: ")).toBe(true);
           if (failure === "missing") expect(diag).toContain("bin/leaf");
         }
-        yield* waitPause(cc);
+        yield* waitPause(cc, failure === "missing" ? REMOVED : undefined);
 
         expect(yield* cc.emit("prompt.submit", prompt)).toEqual(prompt);
         const manual = call("leaf --help");

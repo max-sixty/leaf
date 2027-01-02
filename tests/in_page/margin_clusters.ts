@@ -50,7 +50,7 @@ let handOn: string | null = null;
 const standProxies = () => {
   proxy = standAt(
     "fixture",
-    { target: byId("how-cap") },
+    byId("how-cap"),
     {
       entries: [
         {
@@ -135,7 +135,7 @@ const standDense = (only: readonly string[] = ["first", "second"]) => {
     const ordinary = () =>
       standAt(
         `ordinary-${id}`,
-        { target },
+        target,
         {
           entries: ordered([
             { key: "act", symbol: "check", label: `Act ${id}`, rank: "primary" },
@@ -156,32 +156,28 @@ const standDense = (only: readonly string[] = ["first", "second"]) => {
         },
       );
     const editor = () =>
-      standAt(
-        `editor-${id}`,
-        { target },
-        {
-          entries: ordered([
-            {
-              key: "cancel",
-              symbol: "cross",
-              label: `Cancel ${id}`,
-              rank: "escape",
-              state: "engaged",
-              visible: engaged,
-            },
-            {
-              key: "save",
-              symbol: "check",
-              label: `Save ${id} with a longer explanation that must remain inside its tooltip`,
-              rank: "complete",
-              tone: "positive",
-              state: busyOn === id ? "busy" : "engaged",
-              visible: engaged,
-            },
-          ]),
-          state: engaged ? "engaged" : "idle",
-        },
-      );
+      standAt(`editor-${id}`, target, {
+        entries: ordered([
+          {
+            key: "cancel",
+            symbol: "cross",
+            label: `Cancel ${id}`,
+            rank: "escape",
+            state: "engaged",
+            visible: engaged,
+          },
+          {
+            key: "save",
+            symbol: "check",
+            label: `Save ${id} with a longer explanation that must remain inside its tooltip`,
+            rank: "complete",
+            tone: "positive",
+            state: busyOn === id ? "busy" : "engaged",
+            visible: engaged,
+          },
+        ]),
+        state: engaged ? "engaged" : "idle",
+      });
     for (const offer of index ? [editor, ordinary] : [ordinary, editor]) offer();
   }
 };

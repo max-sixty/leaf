@@ -386,7 +386,7 @@ export const MergeFilm = Html.component({
     return {
       flags: DEFAULT_FLAGS,
       run,
-      time: (run.starts.commit ?? 0) - HOLD_END,
+      time: 0,
       speed: 1,
       playing: false,
       width: 390,

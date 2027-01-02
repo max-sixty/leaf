@@ -275,7 +275,9 @@ a start on it where none stood (`reminded`). The watch or hook that names the it
 records a delivery receipt, which Stop, the watch and a nudge all read, so they can't
 wake the session one after another for the same thing. An unanswered update is the one
 item that Stop raises again: where no watch follows, the first Stop of every turn names
-it until the agent starts on it or answers.
+it until the agent starts on it or answers. No reminder names what the agent had said it
+was on in a turn cut short since. That waits for the user to ask again, unless a subagent
+works past the cut.
 
 **Delivery receipt and acknowledgement are separate.** A receipt says a turn was handed
 the input. An `ack` says the agent's side has it, and only then does the page's

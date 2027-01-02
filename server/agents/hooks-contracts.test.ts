@@ -2085,6 +2085,83 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
       ),
   );
 
+  it.live.each([
+    { event: "Interrupt", extra: {} },
+    { event: "Stop", extra: { turn_cut: true } },
+  ])(
+    "no reminder starts again what a turn cut short by $event had said it was on",
+    ({ event, extra }) =>
+      withTempEnv("leaf-hc-cut-owed-", ({ at, stateHome }) =>
+        Effect.gen(function* () {
+          const page = yield* initPage(at("page"));
+          yield* serveFixture(page, 1);
+          const stands = Effect.fnUntraced(function* (id: string) {
+            const { activity } = yield* workOf(page);
+            const { state, reason } = activity.workflows.find((w) => w.input === id)!;
+            return [state, reason];
+          });
+          const on = Effect.fnUntraced(function* (responds: string, text: string) {
+            yield* (yield* Thread).postReply(
+              page,
+              { parent: responds, responds },
+              { text, progress: true },
+            );
+          });
+          const edit = yield* say(page, "Cut the lede.");
+          const forked = yield* say(page, "Redraw the chart.");
+          const unread = yield* say(page, "Which tests are slow?");
+          yield* cc("UserPromptSubmit", "s1", { prompt_id: "p1" });
+          // A fork's line says it with no start.
+          yield* txnAppend(page, {
+            kind: "reply",
+            author: "agent",
+            agent: "Claude",
+            session: "s1",
+            turn: "p1",
+            parent: forked.id,
+            text: "Will redraw it.",
+            progress: true,
+          });
+          yield* on(edit.id, "Cutting the lede.");
+          const task = yield* cmdTaskCreate(page, "page", "Check the links", {
+            status: "running",
+            text: "Checking",
+          });
+          const begun = [edit.id, forked.id];
+          for (const id of begun) {
+            assert.deepStrictEqual(yield* stands(id), ["running", null]);
+          }
+          yield* cc(event, "s1", { prompt_id: "p1", ...extra });
+
+          // The next turn is for the question, and for what the last one never took up.
+          const asked = yield* say(page, "Which bug is riskiest?");
+          const opening = yield* ccCtx("UserPromptSubmit", "s1", { prompt_id: "p2" });
+          assert.include(opening, asked.id);
+          assert.include(opening, unread.id);
+          yield* on(asked.id, "Weighing them.");
+          yield* (yield* Thread).postReply(
+            page,
+            { parent: asked.id, responds: asked.id },
+            { text: "The rerun." },
+          );
+          const ending = yield* cc("Stop", "s1", { prompt_id: "p2" });
+          for (const said of [opening, ending]) {
+            for (const id of [...begun, task.id]) assert.notInclude(said, id);
+          }
+          for (const id of begun) {
+            assert.deepStrictEqual(yield* stands(id), ["stalled", "stopped"]);
+          }
+          const owed = yield* leftOwedIds(page);
+          for (const id of [...begun, task.id]) assert.notInclude(owed, id);
+
+          // Told to go on with it, the agent says so.
+          yield* cc("UserPromptSubmit", "s1", { prompt_id: "p3" });
+          yield* on(edit.id, "Cutting it now.");
+          assert.deepStrictEqual(yield* stands(edit.id), ["running", null]);
+        }).pipe(inSession(stateHome, { interactive: true })),
+      ),
+  );
+
   it.live.each(["update", "task"] as const)(
     "wake for owed %s records reminder itself so woken turn never re-wakes",
     (kind) =>

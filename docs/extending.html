@@ -1211,8 +1211,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
               A page’s own CSS beats all of them, except what it puts in a layer named
               <code>base</code> or <code>reset</code>, and a rule on a bare
-              <code>button</code>, field or <code>details</code>, which stops at the
-              ones Leaf draws. One on a bare <code>pre</code> or <code>code</code> stops
+              <code>button</code>, field or <code>details</code>, which Leaf’s own
+              controls ignore. One on a bare <code>pre</code> or <code>code</code> stops
               at Leaf’s threads, but reaches the code in widgets such as
               <code>lf-draft</code>:
             </p>

@@ -835,10 +835,9 @@ leaf task status ./review &lt;task-id&gt; running --text "Checking the importer 
 # Run the check and put its result on the page.
 leaf task status ./review &lt;task-id&gt; done --text "The load check is recorded on the page"</code></pre>
                   <p id="own-task-completion">
-                    A task of the agent's own ends as <code>done</code>,
-                    <code>failed</code>, or <code>dropped</code>. A note says where its
-                    result is, or why there is none, which the last two require. Until
-                    the task ends, it stays on the agent's list, Tasks.
+                    A task stays in Tasks until the agent marks it <code>done</code>,
+                    <code>failed</code> or <code>dropped</code>. The last two need a
+                    reason, and <code>done</code> can say where the result is.
                   </p>
                 </details>
                 <details id="turn-end">
@@ -1246,13 +1245,11 @@ flowchart TD
                   acknowledges it.
                 </li>
                 <li>
-                  <strong>Confirm a direct wait yourself.</strong> A second
+                  <strong>Confirm a direct wait yourself.</strong> A direct
                   <code>leaf wait</code> prints the same updates again until the
-                  delivery is acknowledged, so a loop without hooks runs
-                  <code
-                    >leaf delivery ack &lt;delivery-id&gt; &amp;&amp; leaf wait</code
-                  >
-                  so lost output can be re-read.
+                  delivery is acknowledged, so that lost output can be read again. Run
+                  the command in its <code>acknowledge</code> field before waiting
+                  again.
                 </li>
               </ol>
               <table id="host-routes" class="site-compact gist">
@@ -4297,7 +4294,8 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 <p id="passage-refusals">
                   Only the browser reads rendered widget words, so the server only warns
                   about a quote the file lacks, and reports where the page will show the
-                  thread. It refuses a quote that the file holds more than once.
+                  thread. It refuses a quote that stands more than once in the element
+                  you named, or in the file if you named none.
                 </p>
               </details>
             </section>
@@ -6359,17 +6357,18 @@ sequenceDiagram
                   <tr>
                     <td>Resolve the only shown thread</td>
                     <td>
-                      After <kbd>t</kbd> or a list’s row, the next destination comes
-                      from all open threads, independently of a search. When no open
-                      threads remain, the panel goes back as the thread’s ‹ does.
+                      After <kbd>t</kbd> or a list’s row, the panel goes on to the next
+                      open thread or unsent comment in page order, independently of a
+                      search. When no open threads remain, the panel goes back as the
+                      thread’s ‹ does.
                     </td>
                   </tr>
                   <tr>
                     <td>Resolve a thread found by search</td>
                     <td>
                       The search can show both open and resolved threads. Resolving one
-                      goes on to the open thread <kbd>t</kbd> would come to, wherever it
-                      stands.
+                      goes on to the next open thread or unsent comment in page order,
+                      as <kbd>t</kbd> does.
                     </td>
                   </tr>
                   <tr>

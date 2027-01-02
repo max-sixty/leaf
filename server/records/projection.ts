@@ -724,14 +724,11 @@ export const onceAsked = (
   events: ReadonlyArray<EventRecord>,
   revision: number | null = null,
 ): Set<string> => {
-  const invalidated = retractions(events, revision);
   const out = new Set<string>();
   for (const event of events) {
     if (event.replaced === undefined || event.revision === undefined) continue;
     if (revision !== null && event.revision > revision) continue;
-    for (const widget of event.replaced.asked) {
-      if (event.revision > (invalidated.get(widget) ?? 0)) out.add(widget);
-    }
+    for (const widget of event.replaced.asked) out.add(widget);
   }
   return out;
 };

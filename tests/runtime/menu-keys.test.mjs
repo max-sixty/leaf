@@ -99,7 +99,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
   // Where the command a row shows keys for doesn't run, the row shows its own command's.
   lends.set(false);
   await settled();
-  assert.deepEqual(keys()["test:borrows"], ["O"]);
+  assert.deepEqual(keys()["test:borrows"], ["Shift+o"]);
 
   // A row the menu holds after it leaves offer runs on no key, so it shows none.
   offered.set(false);
@@ -115,7 +115,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
   assert.deepEqual(keys(), { "test:alpha": [], "test:borrows": [] });
   input.blur();
   await settled();
-  assert.deepEqual(keys(), { "test:alpha": ["a"], "test:borrows": ["O"] });
+  assert.deepEqual(keys(), { "test:alpha": ["a"], "test:borrows": ["Shift+o"] });
 
   // Its search finds a row by its name, and ends with the press that hands its words to
   // the command reference.

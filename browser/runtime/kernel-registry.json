@@ -185,7 +185,7 @@
     "widget": "lf-[a-z0-9]+(?:-[a-z0-9]+)*"
   },
   "$marks": {
-    "description": "The declarations a stylesheet reads, each named by its fact (`$keys`) and painted on the element as the attribute `attribute` names, because neither a stylesheet nor the prepaint, which runs before the registry has loaded (`runtime/prepaint.js`), can read the registry: the room it takes (`space`), whether its blocks stand in the page's flow (`flow`), whether it sets inline among words (`inline`), holds its own height (`scrollable`), the reading structure it supplies (`reading-role`), and whether it shows one member at a time (`views`). The room is only ever past the measure: a widget read as lines of text keeps to the measure in its own stylesheet (`max-inline-size: var(--lf-measure)`), so `space` names a breakout and nothing else. `authored` is the attribute an occurrence writes to override its tag's declaration. The override means something only on a block inside `body` other than `main`, since the room and the bound size a block in the page's flow and on `main` or `body` would size the page itself, so elsewhere it is inert. `message` says whether the mark holds in a thread's message too: each is the element's own fact wherever it renders, except the room and whether blocks share it (`space`, `flow`), which are the document's to hand out; a message renders in the panel, whose width bounds it and which has no margin. `presence` paints only whether a declaration exists, without serializing its rules. `role` maps each of the fact's values to an ARIA role, painted as `role` beside the mark with the element's resolved name (`addressableName`) as `aria-label`, each unless the element writes it itself: a stylesheet reads the role too (`element-marks.css`), and a widget that draws nothing needs no module to tell assistive technology what it is. A declaration that holds only for some occurrences, `{when: {attribute: [values]}}` where its fact admits that form, is painted only on an occurrence whose attributes match. The runtime paints a page's document from this table (`readings/declared-marks.ts`), and also paints `flow` on each `section`, `article` and `details` that carries no Layout and no `data-width`, so a stylesheet selects every flow by its attribute alone. Beside these it paints structural facts an element's children, core element, or page position decide rather than any declaration: `data-lf-readonly` on a non-interactive `<lf-sample>`, which of a box's children are panes (`data-lf-panes`), the page's Layout boxes (`data-lf-layout-box`), each Layout-free shell that holds them (`data-lf-layout-shell`: `\"views\"` on `main` when a direct view switcher's members hold Layouts, and `\"\"` on `main` for direct Layout children and on each Layout-holding view member), and Layout reading regions (`data-lf-scroll=\"layout\"` on non-pane workspace body children). How far a flow's blocks break out of it (`data-lf-reach`) is measured as they lay out (`readings/flow-reach.ts`). A layer that declares a different table changes nothing (`mergeLayerDeclarations`), so every composed vocabulary carries the kernel's table, from which the runtime paints a message it renders and tells the paint from the author's attributes (`isPagePaint`). Those attribute names are also the theme's contract: runtime modules import them from `runtime/state/kernel-facts.js`, which reads this table, and `build/registry.test.ts` holds every stylesheet, the prepaint and every package module that spells one out to this table.",
+    "description": "The declarations (`$keys`) Leaf paints on an element as an attribute, since a stylesheet can't read the registry. `attribute` names it. `authored` is the attribute an occurrence writes to override its tag's declaration, which acts only on a block inside `body` other than `main`. `space` names room past the measure only, since a widget read as lines of text keeps to the measure in its own stylesheet (`max-inline-size: var(--lf-measure)`). `message` says whether the mark holds in a thread's message too. `presence` paints only that a declaration exists. `role` maps each value to an ARIA role, painted beside the mark with the element's name as `aria-label`, each unless the element writes its own. A declaration written `{when: {attribute: [values]}}` is painted only where the element's attributes match. Leaf also paints `flow` on each `section`, `article` and `details` with no Layout and no `data-width`. No layer can change this table.",
     "content": { "attribute": "data-lf-content", "message": true },
     "verbatim": { "attribute": "data-lf-verbatim", "message": true },
     "space": {
@@ -483,7 +483,7 @@
               }
             }
           },
-          "text": "If any summary in `threads[].summaries` includes `message` in `covers` and this edit changes what the summary reports, replace it with `leaf thread summarize <page> --from <from> --through <through> --file summary.md`."
+          "text": "If any summary in `threads[].summaries` includes `message` in `covers` and this edit changes what the summary reports, replace it with `leaf thread summarize <page> --from <from> --through <through> < summary.md`."
         },
         {
           "when": {
@@ -540,10 +540,16 @@
             "allOf": [
               {
                 "not": {
-                  "required": ["verb"],
+                  "required": ["meaning"],
                   "properties": {
-                    "verb": {
-                      "const": "decide"
+                    "meaning": {
+                      "required": ["state"],
+                      "properties": {
+                        "state": {
+                          "required": ["origin"],
+                          "properties": { "origin": { "const": "lf-suggestion" } }
+                        }
+                      }
                     }
                   }
                 }
@@ -575,10 +581,16 @@
         },
         {
           "when": {
-            "required": ["verb"],
+            "required": ["meaning"],
             "properties": {
-              "verb": {
-                "const": "decide"
+              "meaning": {
+                "required": ["state"],
+                "properties": {
+                  "state": {
+                    "required": ["origin"],
+                    "properties": { "origin": { "const": "lf-suggestion" } }
+                  }
+                }
               }
             }
           },
@@ -631,7 +643,7 @@
               }
             }
           },
-          "text": "Ask in a thread on the element if you need clarification. If their words override a form setting, mark the form `invalidated`, write `detail.values` with that override into markup, and update the page's opening and totals to match (keeping any edits they made since sending)."
+          "text": "Ask in a thread on the element if you need clarification. An answer stays in the user's words even when the plan moves on. For a setting or typo they ask you to change, mark the form `invalidated` and `settled` and write `detail.values` with it into markup."
         },
         {
           "when": {
@@ -659,7 +671,7 @@
     "answering": {
       "reply": [
         {
-          "text": "If an event asks for work, post a one-line progress note before any other command, even a read: `leaf thread reply <answer.ref> --progress --text \"<what you will do>\"`. A real reply lights an unread dot that calls the user over and `--progress` does not, so reply once you have an answer or completed change, after testing the most likely counterexample to your answer. Read all waiting events and answer questions in words first with reply-only commands, since the user sees nothing until a command finishes. When your answer leaves the page wrong or out of date, declare the edit with `--task \"<edit>\" --running \"<line>\"`, even when the reply also asks a question. Then make one combined edit, end each task with `leaf task status <page> <reply-id> done`, and reply with any unstated outcome, since ending a task posts nothing in the thread. For a single tiny edit when nothing else waits, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'` activates the edit and needs no task. Move any thread whose passage you rewrote with `--quote \"<new words>\"`, and fix any answer overtaken by a later event in that answer's thread."
+          "text": "If an event asks for work, post a one-line progress note before any other command, even a read: `leaf thread reply <answer.ref> --progress --text \"<what you will do>\"`. When the user asks for work outside the page, such as code, and not just an answer, first update the page's summary to say what's under way. When you finish, rewrite the opening so the first screen shows what changed this round, under a descriptive heading, and what still needs the user's attention. For code under review, show just the diff from the version they last saw, folded if long, and keep the version you now show for the next round. A real reply lights an unread dot that calls the user over and `--progress` does not, so reply once you have an answer or completed change, after testing the most likely counterexample to your answer. Read all waiting events and answer questions in words first with reply-only commands, since the user sees nothing until a command finishes. When your answer leaves the page wrong or out of date, declare the edit with `--task \"<edit>\" --running \"<line>\"`, even when the reply also asks a question. End each task with `leaf task status <page> <reply-id> done`, and reply with any unstated outcome, since ending a task posts nothing in the thread. For a single tiny edit when nothing else waits, save it with your edit tool, and once it has saved answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`, which activates the edit and needs no task. Move any thread whose passage you rewrote with `--quote \"<new words>\"`, and fix any answer overtaken by a later event in that answer's thread."
         },
         {
           "text": "Leave decisions with the user. Praise, questions, or doubts about a plan or proposal update the page alone, even where the user has asked for the result to be built: keep its question open and build once they pick or say go ahead. Answer \"what if?\" about standing picks without re-asking, and note that a recommendation leaves open decisions open. State whose turn your reply leaves. Pass `--question` when it is the user's turn for a decision, review, answer, or permission; if a page widget (answered or not) or `batch.questions` already asks it, reply `--done` instead so the user does not see one decision twice. For listable choices, embed an asking widget such as `<lf-options id=\"…\">` with `<lf-option id=\"…\">` children (`references/threads.md`, \"Ask for a pick\"). Pass `--task \"<what you owe>\"` when more is yours to do, paired with `--running \"<line>\"` to start now, `--later` for deferred work a later session will not be told about, or `--on-hold \"<what it waits on>\"` if blocked externally; attach either to a larger task with `--parent <task>`. Pass `--done` when nobody has a next move, or `--no-reply` with no text to settle quietly as for 👍 or \"thanks!\". The user closes threads, so add `--resolve` only if they asked, another clause says to, or nothing they could say would change the outcome."
@@ -993,10 +1005,7 @@
             }
           }
         },
-        "browser": {
-          "required": ["kind", "revision"],
-          "not": { "required": ["question"] }
-        }
+        "browser": { "not": { "required": ["question"] } }
       },
       "reply": {
         "message": true,
@@ -1167,7 +1176,7 @@
           }
         },
         "browser": {
-          "required": ["kind", "parent", "revision"],
+          "required": ["revision"],
           "not": {
             "anyOf": [
               {
@@ -1256,7 +1265,7 @@
             }
           ]
         },
-        "browser": { "required": ["kind", "message", "text", "base"] }
+        "browser": { "required": ["base"] }
       },
       "summary": {
         "record": {
@@ -1323,7 +1332,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "messages"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "messages"] }
+        "browser": {}
       },
       "seen": {
         "bookkeeping": true,
@@ -1342,7 +1351,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "revision"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "revision"] }
+        "browser": {}
       },
       "thread_title": {
         "record": {
@@ -1628,7 +1637,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "thread"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "thread"] }
+        "browser": {}
       },
       "reopen": {
         "undoable": true,
@@ -1649,7 +1658,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "thread"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "thread"] }
+        "browser": {}
       },
       "action": {
         "undoable": true,
@@ -1718,10 +1727,7 @@
           ],
           "additionalProperties": false
         },
-        "browser": {
-          "properties": { "through_seq": { "type": "integer" } },
-          "required": ["kind", "widget", "verb", "detail", "revision"]
-        }
+        "browser": { "properties": { "through_seq": { "type": "integer" } } }
       },
       "delivery": {
         "record": {
@@ -1795,7 +1801,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "undoes"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "undoes"] }
+        "browser": {}
       },
       "version": {
         "record": {
@@ -1853,7 +1859,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "text"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "text"] }
+        "browser": {}
       },
       "render": {
         "record": {

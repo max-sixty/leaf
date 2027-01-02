@@ -222,7 +222,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      page's content inherits from it; and user-select, because a
      drag that reaches any selectable part of the chrome extends the range through
      everything between, so the top answers for every surface and what may still be
-     copied says so itself (.lf-thread-quote, .lf-msg-body). */
+     copied says so itself (below). */
   &.lf-chrome:not(body > div),
   .lf-legend {
     position: static;
@@ -328,13 +328,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     color: var(--lf-danger);
   }
 
-  /* The words in here the root leaves selectable: a quote is the page's words and a
-     message somebody's, while heads, counts and labels are the layer talking. Fields
-     need no rule: browsers keep their values selectable. A drag reaching a selectable
-     island still runs the range from the document through everything between
+  /* The words in here the root leaves selectable: a quote and a change's card hold the
+     page's words and a message somebody's, while heads, counts and labels are the layer
+     talking. Fields need no rule: browsers keep their values selectable. A drag reaching
+     a selectable island still runs the range from the document through everything between
      (user-select: contain is unimplemented), so this bounds the accident; what reads a
      selection into a quote answers the rest. */
-  :is(.lf-thread-quote, .lf-msg-body) {
+  :is(.lf-thread-quote, .lf-msg-body, .lf-change-card-block) {
     user-select: text;
     -webkit-user-select: text;
   }

@@ -484,6 +484,14 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         kind: "action",
         verb: "decide",
         meaning: onPage,
+        detail: { outcome: "accept" },
+        ...owes("status"),
+      },
+      "pick on a package's widget that names its verb as a suggestion does": {
+        kind: "action",
+        verb: "decide",
+        meaning: onPage,
+        detail: { value: "ship" },
         ...owes("status"),
       },
       "form sent on the page": {

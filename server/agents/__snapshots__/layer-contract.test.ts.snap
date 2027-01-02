@@ -107,6 +107,13 @@ exports[`Layer contract, docs parity, handling clauses & delivery routes > snaps
       "answering:reply#2",
       "answering:reply#5",
     ],
+    "pick on a package's widget that names its verb as a suggestion does": [
+      "handling:action#0",
+      "handling:action#4",
+      "handling:action#6",
+      "answering:status#0",
+      "answering:status#1",
+    ],
     "pick on a page with a held task": [
       "handling:action#0",
       "handling:action#4",

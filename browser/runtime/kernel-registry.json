@@ -538,10 +538,12 @@
             "allOf": [
               {
                 "not": {
-                  "required": ["verb"],
+                  "required": ["verb", "detail"],
                   "properties": {
-                    "verb": {
-                      "const": "decide"
+                    "verb": { "const": "decide" },
+                    "detail": {
+                      "required": ["outcome"],
+                      "properties": { "outcome": { "enum": ["accept", "reject"] } }
                     }
                   }
                 }
@@ -573,10 +575,12 @@
         },
         {
           "when": {
-            "required": ["verb"],
+            "required": ["verb", "detail"],
             "properties": {
-              "verb": {
-                "const": "decide"
+              "verb": { "const": "decide" },
+              "detail": {
+                "required": ["outcome"],
+                "properties": { "outcome": { "enum": ["accept", "reject"] } }
               }
             }
           },

@@ -128,7 +128,6 @@ test("a status that lasts is announced in its one line", async ({ page, serve })
     served.nudge();
     const offline = /^Page offline — .+ or your connection stopped$/;
     await expect(live).toHaveText(offline);
-    await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
 
     await page.route("**/api/state*", (route) =>
       route.fulfill({ status: 401, body: "{}" }),

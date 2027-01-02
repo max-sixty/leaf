@@ -103,6 +103,16 @@ lf-fare-chart {
   position: static;
   margin: 0;
 }
+/* Book keeps room for its key on both sides, so showing it covers and moves no words. */
+#flight .lf-commit {
+  position: relative;
+  padding-inline: 32px;
+}
+#flight .lf-commit kbd {
+  inset-block: 0;
+  inset-inline-start: 9px;
+  margin-block: auto;
+}
 #flight .flight strong {
   white-space: nowrap;
 }

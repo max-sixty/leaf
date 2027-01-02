@@ -377,6 +377,9 @@ export const headingRank = (heading: Element) => Number(heading.localName.slice(
 // What a heading in it heads, as a page's title in its header heads the page (`headed`).
 const HEADERS = "header, hgroup";
 export const DATUM = "[data-lf-projection][data-lf-item]";
+/** The datum a segment's words belong to, though a generated element in it holds them. */
+export const datumOf = (segment: Segment | undefined) =>
+  segment ? closestAcross(segment.node, DATUM) : null;
 // A part of the page's words, which its prose leaves out: a datum whose words are parted
 // from those around it, and which heads nothing outside it.
 const PART = `${DATUM}:not(${HEADING}, ${HEADERS})`;
@@ -572,7 +575,8 @@ export const holdsEditedValue = (segments: readonly Segment[]) =>
 // own (`indexed`). A module may rearrange its children and rewrite the words it
 // generates, so a cell keeps a selection's context off what the module draws next to
 // it, and a snapped end in the cell it was put in, as in one side of a suggestion. A
-// quote runs on from one authored child into the next (`indexed`, `walls`).
+// quote runs on across those edges, as over a row and the buttons drawn in it
+// (`indexed`, `walls`).
 //
 // An opaque widget is a mounted host whose module draws it (`upgrades`) and that does
 // not keep its markup as the author wrote it (`verbatim`). Its authored children stand
@@ -2485,7 +2489,7 @@ const cellOf = ({ cells }: Segment, own: ReadonlySet<Element | null>) => {
 // Words in reading order as one string with a way back to the nodes they came from: a
 // space or an edge between each two (`spacedFrom`), and a fence wherever the passage
 // cell or the part they stand in changes. A fence is a wall, which no quote crosses,
-// where the words start or stop being a part's, a module's or a field's. The page's
+// where the words start or stop being a part's, a datum's or a field's. The page's
 // `prose` leaves out the words of its parts, with a fence where they stood, and a run
 // read only to find a selection of it again is `one cell`.
 function indexed(
@@ -2512,7 +2516,11 @@ function indexed(
     const parted = part !== previousPart || (read !== "one cell" && segment.partBefore);
     if (cell !== previousCell || parted) {
       fences.push(length);
-      if (parted || segment.gen !== previous?.gen || segment.field !== previous?.field)
+      if (
+        parted ||
+        segment.field !== previous?.field ||
+        datumOf(segment) !== datumOf(previous)
+      )
         walls.push(length);
     }
     if (previous) {

@@ -13,9 +13,11 @@ a phone, several presses in a row, and lists of one thing and of many. Read `jum
 Whether a motion looks good is the maintainer's to say, since agents judging looks have
 often preferred what the maintainer didn't. So film the motions people see most, slowed
 (`/developing-leaf`, `references/recordings.md`), and put a few on the maintainer's page
-at a time, each where they can comment on it. Leave out one you already know is poor, and
-mend it first. Look also for a change that plays no motion where a user would lose track
-of what went where, and film it beside a sketch of how it might move.
+at a time, each where they can comment on it. Go through each film's frames as stills
+first. In every one, a user should be able to tell what is leaving from what they are on
+now, and nothing should lie over its neighbor or stop to wait. Mend a motion that fails
+before the maintainer sees it. Look also for a change that plays no motion where a user
+would lose track of what went where, and film it beside a sketch of how it might move.
 
 What the maintainer says about one motion often holds for others. Work out which, and
 write the rule in `browser/AGENTS.md`, "Motion is brief and keeps the user oriented", so

@@ -25,7 +25,6 @@ import {
   Effect,
   Exit,
   Fiber,
-  FileSystem,
   Option,
   Queue,
   Schema,
@@ -119,9 +118,6 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
   const fileLock = yield* FileLock;
   const home = yield* StateHome;
   const leasePath = home.sessionProcessPath(sessionId, yield* pluginRoot());
-  yield* (yield* FileSystem.FileSystem).makeDirectory(home.sessionsDir, {
-    recursive: true,
-  });
   const runtime = yield* servingLeaf;
   const scope = yield* Scope.Scope;
   const token = randomBase64Url(32);

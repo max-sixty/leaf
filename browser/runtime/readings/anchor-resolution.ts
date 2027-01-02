@@ -72,6 +72,7 @@ import {
   textNodesUnder,
   quoteFrom,
   DATUM,
+  datumOf,
   elementById,
   excerpt,
   drawnRuns,
@@ -788,8 +789,6 @@ export function anchorForPassage(
   // fences, so a selection's context holds none of the words a module draws beside it,
   // which the module may rewrite or rearrange.
   const { text: quote, units } = readingFrom(segments);
-  const datumOf = (seg: Segment | undefined) =>
-    seg ? closestAcross(seg.node, DATUM) : null;
   const first = datumOf(segments[0]);
   const last = datumOf(segments.at(-1));
   const datum =

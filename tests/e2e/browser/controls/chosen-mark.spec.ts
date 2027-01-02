@@ -2,6 +2,7 @@
  *  user presses, and shows in place on one that a key steps to. */
 import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
+import { tokenColor } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { oneFrame, openPage } from "../../harness/waits.ts";
 
@@ -117,3 +118,37 @@ test(
     });
   },
 );
+
+test("a tab's own search mark stays on it as the open tab's mark slides to it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Trip",
+      '<lf-tabs id="trip"><lf-tab id="plan" label="Plan"><p>The hut by the lake</p></lf-tab>' +
+        '<lf-tab id="risks" label="Risks"><p>The hut may be full</p></lf-tab></lf-tabs>',
+      { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+    ),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openPage(page, served.url);
+  const risks = page.getByRole("tab", { name: "Risks" });
+  const line = async (pseudo: "before" | "after") =>
+    risks
+      .locator(".lf-tab-name")
+      .evaluate(
+        (name, box) => getComputedStyle(name, `::${box}`).borderTopColor,
+        pseudo,
+      );
+  await page.keyboard.press("/");
+  await page.getByRole("searchbox", { name: "Search page text" }).fill("hut");
+  await expect(risks).toHaveAttribute("data-lf-tab-mark", "match");
+  const warn = await tokenColor(page, "--lf-warn");
+  expect(await line("after")).toBe(warn);
+
+  await risks.click();
+  await expect.poll(async () => (await markOf(risks)).sliding).toBe(true);
+  expect(await line("before")).toBe("rgba(0, 0, 0, 0)");
+  expect(await line("after")).toBe(warn);
+});

@@ -67,7 +67,7 @@ import {
   commentOfferAtom,
   responseOffer,
 } from "./box.js";
-import { selectedWords, selectsPageWords } from "./capture.js";
+import { sameWords, selectedWords, selectsPageWords } from "./capture.js";
 import { commentTarget } from "./comment-target.js";
 import {
   barePassage,
@@ -146,9 +146,9 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
         if (pressSelecting(get)) return null;
         const words = selectedWords(get);
         // A note kept in the panel's field covers the words the field would quote.
-        if (sameAnchor(words, get(offeredWords)))
+        if (sameWords(words, get(offeredWords)))
           return holdsDraft(get, PAGE_DRAFT) ? null : pageField();
-        return sameAnchor(words, anchor) ? field : null;
+        return sameWords(words, anchor) ? field : null;
       },
       go: ({ comment }) => commentOnWords(comment),
     };

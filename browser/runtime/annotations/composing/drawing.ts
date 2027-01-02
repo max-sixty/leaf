@@ -79,7 +79,7 @@ import {
   Equal,
   Layer,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;

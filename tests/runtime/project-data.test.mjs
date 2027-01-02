@@ -11,7 +11,7 @@ import {
   Scope,
   Stream,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { openLayer } from "./open-layer.mjs";
 import { itemMarks, renderHost, InputReading, widgetProps } from "/runtime/leaf.js";
 import { valueDigest } from "/runtime/lib/digest.js";

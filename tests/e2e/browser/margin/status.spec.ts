@@ -968,7 +968,9 @@ test("a thread wears a halo while the agent works, and a reply's dot on it while
       page.evaluate(() => {
         const halos = document
           .getAnimations()
-          .filter((played) => (played as CSSAnimation).animationName?.endsWith("-halo"));
+          .filter((played) =>
+            (played as CSSAnimation).animationName?.endsWith("-halo"),
+          );
         return (
           halos.length > 1 &&
           halos.every(

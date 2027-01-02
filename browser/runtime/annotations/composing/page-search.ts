@@ -94,7 +94,11 @@ import {
 } from "../../readings/passages.js";
 import { leaveCommand, placeHere } from "../../records/dialog-opening.js";
 import { History } from "../../records/history.js";
-import { CLICKABLE_PIPS_AT_MOST, PLAIN, type StopMark } from "../../records/walk-pips.js";
+import {
+  CLICKABLE_PIPS_AT_MOST,
+  PLAIN,
+  type StopMark,
+} from "../../records/walk-pips.js";
 import { beginWalk, walkPositionLabel } from "../../records/walk-position.js";
 import {
   EMPTY_PAGE_SEARCH,

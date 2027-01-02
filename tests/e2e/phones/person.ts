@@ -316,6 +316,7 @@ export const test = base.extend<{ person: Person }, { served: ServeFixture; eye:
       { scope: "worker" },
     ],
     person: async ({ eye, served }, use, testInfo) => {
+      eye.begin();
       await use(new Person(served, eye));
       if (testInfo.status !== testInfo.expectedStatus) {
         const picture = testInfo.outputPath("screen.png");

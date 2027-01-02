@@ -128,7 +128,7 @@ const writeService = (pageDir: string, overrides: Partial<ServiceRecord> = {}) =
 
 const setLayerProtocol = Effect.fnUntraced(function* (
   pageDir: string,
-  protocol: number,
+  protocol: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const p = yield* Path.Path;
@@ -319,7 +319,7 @@ it.layer(LifetimeWorkspaceLayer, {
             const after1 = yield* eventually(pageServices.runningServer(failPage));
             assert.strictEqual(after1.port, Number(new URL(started.url).port));
 
-            yield* setLayerProtocol(failPage, KERNEL_PROTOCOL + 1);
+            yield* setLayerProtocol(failPage, "999.0");
             const err2 = yield* failChange();
             assert.strictEqual(err2.message, "the change failed");
             assert.isUndefined(yield* pageServices.runningServer(failPage));
@@ -504,7 +504,7 @@ it.layer(LifetimeWorkspaceLayer, {
               runtime: { path: "/elsewhere", commit: "0a0a0a0a0a0a", dirty: false },
             });
             assert.include((yield* refusal).message, "theme.css syntax error");
-            yield* setLayerProtocol(newerPage, KERNEL_PROTOCOL + 1);
+            yield* setLayerProtocol(newerPage, "999.0");
             assert.instanceOf(yield* refusal, RefusedError);
             // Original server still runs untouched.
             assert.strictEqual(
@@ -915,7 +915,7 @@ it.layer(LifetimeWorkspaceLayer, {
         // 1. server start & server run refuse an older-protocol page held by another live session until claimed.
         const page = yield* initPage(at("older"));
         yield* cmdClaim(page).pipe(withEnv(envFor("other")));
-        yield* setLayerProtocol(page, KERNEL_PROTOCOL - 1);
+        yield* setLayerProtocol(page, "0.1");
         const layerBefore = yield* fs.readFileString(p.join(page, LAYER_FILE));
         for (const subcommand of ["start", "run"]) {
           const refused = yield* runMainCli(["server", subcommand, page], {
@@ -984,7 +984,7 @@ it.layer(LifetimeWorkspaceLayer, {
         // 3. server start renews an older-protocol page while an incompatible service server holds server.lock.
         const oldSvcPage = yield* initPage(at("older-with-service"));
         yield* startIncompatibleServiceServer(oldSvcPage);
-        yield* setLayerProtocol(oldSvcPage, KERNEL_PROTOCOL - 1);
+        yield* setLayerProtocol(oldSvcPage, "0.1");
 
         const renewedStart = yield* runMainCli(["server", "start", oldSvcPage], {
           env: envFor("renewer"),

@@ -167,7 +167,7 @@ export const KERNEL_PROTOCOL = (
       "utf8",
     ),
   ) as {
-    $events: { protocol: number };
+    $events: { protocol: string };
   }
 ).$events.protocol;
 

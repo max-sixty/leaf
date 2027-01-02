@@ -139,6 +139,8 @@
       "data-lf-joined",
       "data-lf-layout-shell",
       "data-lf-media-caption",
+      "data-lf-media-height",
+      "data-lf-media-width",
       "data-lf-more-before",
       "data-lf-more-below",
       "data-lf-offer",
@@ -375,7 +377,7 @@
               }
             }
           },
-          "text": "This message links an image at `/media/<digest>.<ext>` under the batch's page directory. Open the image before answering; its alt text is only a label."
+          "text": "This message links an image at `/media/<file>` under the batch's page directory. Open the image before answering; its alt text is only a label."
         },
         {
           "when": {
@@ -419,7 +421,7 @@
               }
             }
           },
-          "text": "This message links an image at `/media/<digest>.<ext>` under the batch's page directory. Open the image before answering; its alt text is only a label."
+          "text": "This message links an image at `/media/<file>` under the batch's page directory. Open the image before answering; its alt text is only a label."
         },
         {
           "when": {

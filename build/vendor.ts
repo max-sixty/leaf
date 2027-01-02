@@ -723,6 +723,10 @@ const bundles = {
   // Works around rrweb 2.4.2: in Safari the recorder leaves two hidden frames in the page,
   // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
   // the page's own.
+  //
+  // Works around rrweb 2.4.2: it reads `contentDocument` of every frame, and WebKit logs a
+  // console error for each read of a sandboxed frame without `allow-same-origin`, such as
+  // a live sample's. That read returns null anyway, so the edit takes the null unread.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -743,8 +747,27 @@ const bundles = {
           ],
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
           [
+            '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
+            "!!frameDocument(iframe)",
+          ],
+          [
+            'target.hasAttribute("src") && target.contentDocument)',
+            'target.hasAttribute("src") && frameDocument(target))',
+          ],
+          [
+            "if (!n.contentDocument) attributes.rr_src",
+            "if (!frameDocument(n)) attributes.rr_src",
+          ],
+          [
+            'if (!target.contentDocument) attributeName = "rr_src"',
+            'if (!frameDocument(target)) attributeName = "rr_src"',
+          ],
+          [
             "export { record };",
-            "let closedRootOf = () => null;\n" +
+            "function frameDocument(frame) {\n" +
+              "  return frame.matches('[sandbox]:not([sandbox~=\"allow-same-origin\" i])') ? null : frame.contentDocument;\n" +
+              "}\n" +
+              "let closedRootOf = () => null;\n" +
               "const readClosedRoots = (read) => { closedRootOf = read; };\n" +
               "export { record, readClosedRoots };",
           ],

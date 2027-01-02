@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 12143,
+    "delivery_clauses_distinct_total_chars": 12189,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -27,7 +27,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 1148,
+      "turn_end_check_found_overtaken": 1311,
       "turn_end_check_found_unfixed_current": 356,
       "turn_end_check_found_unfixed_earlier": 381,
       "turn_end_check_owed": 341,
@@ -59,15 +59,15 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
       "comment_single": {
         "events_bytes": 526,
-        "handling_bytes": 3366,
+        "handling_bytes": 3410,
         "threads_bytes": 454,
-        "total_bytes": 4763,
+        "total_bytes": 4807,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 495,
-        "handling_bytes": 3505,
+        "handling_bytes": 3549,
         "threads_bytes": 1033,
-        "total_bytes": 5529,
+        "total_bytes": 5573,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3460,
+      "action_in_thread": 3506,
       "action_page_question": 1423,
-      "comment_untitled": 3300,
-      "edit_rewrite": 3495,
-      "reaction_on_reply": 3843,
-      "reply_titled": 3428,
+      "comment_untitled": 3346,
+      "edit_rewrite": 3541,
+      "reaction_on_reply": 3889,
+      "reply_titled": 3474,
       "resolve": 246,
     },
     "wakes_chars": {
@@ -664,7 +664,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 1310,
+      "chars": 1356,
       "opening": "Leave decisions with the user. Praise, questions, or",
       "when": [
         "always",
@@ -934,16 +934,18 @@ It rests on these words in this session's transcript (session s1):
 > The rollout reaches 12 hosts.
 Your guidance for it (threads.md):
 Keep every thread accurate from top to bottom so returning readers see where its subject
-stands—leave each of yours ending there, with no answer standing that you have since found
-wrong. Edit a message in place (\`leaf thread edit\`) when it was wrong when written, such
-as a miscount or misquoted result, or when facts or your advice change on a message that
+stands—leave each of yours ending there, with no answer standing that you have since
+found wrong. When you ask something new in one, retitle it too (\`leaf thread edit <page>
+<message> --title "…"\`), since lists show the new question under the thread's title.
+Edit a message in place (\`leaf thread edit\`) when it was wrong when written, such as a
+miscount or misquoted result, or when facts or your advice change on a message that
 still asks the user to pick. Leaf labels it \`edited\` and marks it unread while keeping
 history in the log. Reply instead for genuine progress after a message that was true at
 the time, or for a correction that changes something the user has already answered. Fold
 settled exchanges under a summary ("Summarize a long discussion").
 
 \`\`\`bash
-leaf thread edit <page> <message> --quote "12 hosts" --text "11 hosts"
+leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
 \`\`\`
 Leaf changed nothing for this; act on it if it still holds.",
     "turn_end_check_found_unfixed_current": "Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.

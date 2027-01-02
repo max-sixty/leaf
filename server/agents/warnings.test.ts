@@ -271,7 +271,7 @@ describe("agents/warnings", () => {
           assert.deepStrictEqual(yield* check, lost);
           yield* publish;
           assert.deepStrictEqual(yield* waiting, [
-            [{ value: [], words: ["By cursor"] }],
+            [{ value: [], removed: { cursor: "By cursor" } }],
             1,
           ]);
           assert.deepStrictEqual(yield* reply, lost);

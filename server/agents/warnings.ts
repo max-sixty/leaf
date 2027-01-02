@@ -19,8 +19,8 @@ import { type PageReading, pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
 import {
   buildThreads,
+  actionNames,
   pickedMembers,
-  pickedName,
   threadNames,
 } from "../records/threads";
 import { PageServices } from "../serving/service-record";
@@ -195,7 +195,7 @@ const coveredRewrites = Effect.fnUntraced(function* (
 /**
  * What the user decided that names something `page` no longer holds and revision `after`
  * did: a move into it, where what they moved is still written where it was, so it goes
- * back there, and a pick of it, which the page keeps by name (`withLostNames`). Writing
+ * back there, and a pick of it, which the page keeps by name (`withRemoved`). Writing
  * what they moved elsewhere says where it goes now.
  */
 const unplacedDecisions = Effect.fn("warnings.unplacedDecisions")(function* (
@@ -211,9 +211,10 @@ const unplacedDecisions = Effect.fn("warnings.unplacedDecisions")(function* (
     const { detail, meaning, revision, widget } = action;
     const { reading } = yield* loadRevision(pageDir, Math.max(after, revision), log);
     const then = reading.document.byId;
+    const names = actionNames(action);
     for (const member of pickedMembers(action)) {
       if (!then.has(member) || now.has(member)) continue;
-      const name = pickedName(action, member) ?? `#${member}`;
+      const name = names.get(member) ?? `#${member}`;
       getOrInsert(picks, widget, () => new Map()).set(member, name);
     }
     if (meaning.state?.record?.kind !== "position") continue;

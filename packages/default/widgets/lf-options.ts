@@ -13,6 +13,8 @@
  *   (`option-face.ts`) draws each `<lf-option>` with `selected`,
  *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
  *   `OwnAnswer` draws the user's words as a picked one.
+ *   `RemovedPick` draws a pick whose option the author has since taken out, which the
+ *   user can take back.
  * - `choice` output is reported to `Leaf` (which `WidgetHost` publishes to `Output`),
  *   `--choose` invoker commands arrive through `Leaf`, and `settledOpen` is kept in
  *   `OptionsKept`.
@@ -83,6 +85,8 @@ import {
   markWalk,
   OptionItem,
   OwnAnswer,
+  REMOVED,
+  RemovedPick,
   ownAnswers,
   SECTION,
   type Face,
@@ -97,7 +101,7 @@ const ELSE = "Something else";
 
 /** The verb a pick records: the answer itself, or where the group takes several, a mark
  *  that waits for Done to send it. Both record `selected`, so a mark reads as a pick does
- *  and a revision that drops an option leaves its name in either. */
+ *  and a revision that drops an option leaves its name in either (`removed`). */
 const pickVerb = ({ multiple }: { multiple: boolean }) =>
   multiple ? "mark" : "choose";
 
@@ -105,7 +109,13 @@ const { props: optionsProps, RecordAction } = widgetContract<LfOptions>();
 const OptionsProps = Schema.Struct(optionsProps);
 type OptionsProps = typeof OptionsProps.Type;
 type OptionsState = NonNullable<OptionsProps["state"]>;
-type Picks = Readonly<{ value: readonly string[]; words: readonly string[] }>;
+type Picks = Readonly<{
+  value: readonly string[];
+  words: readonly string[];
+  /** The options picked that the author has since taken out, by id, with their names. */
+  removed: Readonly<Record<string, string>>;
+}>;
+const NONE: Picks = { value: [], words: [], removed: {} };
 /** What stands at `verb`, or null where the user hasn't acted there. A cleared answer
  *  (`null`) picks nothing. */
 function picksAt(
@@ -115,7 +125,7 @@ function picksAt(
   const held = state?.[verb];
   if (!held?.action) return null;
   const { value, words } = held.detail;
-  return { value: value ?? [], words: words ?? [] };
+  return { value: value ?? [], words: words ?? [], removed: held.removed ?? {} };
 }
 /** What the user has picked, sent or not. A group that takes one has no marks to add to
  *  its answer, though it may hold some from when it took several. */
@@ -124,10 +134,15 @@ const picksOf = ({ attrs, state }: OptionsProps): Picks | null =>
   picksAt(state, "choose") ??
   picksAt(state, "mark");
 const ownWords = (props: OptionsProps) => picksOf(props)?.words ?? [];
+const removedFrom = (props: OptionsProps) => picksOf(props)?.removed ?? {};
 const ownName = (words: string): Inline => inlineFromHtml(renderInlineMarkdown(words));
 
 const available = (state: OptionsState | undefined): boolean =>
   Boolean(state?.choose?.available);
+
+/** What an answer lists of `picks`: an option taken out stays by its id until the user
+ *  takes it back. */
+const idsOf = ({ value, removed }: Picks) => [...value, ...Object.keys(removed)];
 
 /** Whether the user has sent an answer, not taken back, to the question as it stands. */
 const answeredIn = ({ state }: OptionsProps, { asking }: GroupFacts): boolean => {
@@ -138,9 +153,9 @@ const answeredIn = ({ state }: OptionsProps, { asking }: GroupFacts): boolean =>
 const doneStands = (props: OptionsProps, facts: GroupFacts): boolean => {
   const sent = picksAt(props.state, "choose");
   const now = picksOf(props);
-  const same = (key: keyof Picks) =>
-    JSON.stringify(sent?.[key].toSorted()) === JSON.stringify(now?.[key].toSorted());
-  return answeredIn(props, facts) && same("value") && same("words");
+  const says = (picks: Picks | null) =>
+    JSON.stringify(picks && [idsOf(picks).toSorted(), picks.words.toSorted()]);
+  return answeredIn(props, facts) && says(sent) === says(now);
 };
 
 const isSourceOption = (node: SourceNode): node is SourceElement =>
@@ -256,7 +271,8 @@ const OptionsMessage = UiSchema.TaggedEnum({
   Asked: { value: Schema.String, words: Schema.String },
   ReachedField: {},
   Sent: {},
-  PressedOwn: { index: Schema.Number },
+  // The answers drawn after the options: those taken out, then the user's own words.
+  PressedAnswer: { index: Schema.Number },
   PressedDone: {},
   ToggledSettled: {},
   Revealed: {},
@@ -505,13 +521,16 @@ const groupKeys = (
 
 const record = (
   verb: "choose" | "mark",
-  { value, words }: Picks,
+  picks: Picks,
   summary: string,
   attempt?: string,
 ) =>
   RecordAction.make({
     verb,
-    detail: words.length ? { value, words } : { value },
+    detail: {
+      value: idsOf(picks),
+      ...(picks.words.length && { words: picks.words }),
+    },
     summary,
     ...(attempt && { attempt }),
   });
@@ -521,9 +540,10 @@ const clearAnswer = (summary: string) =>
 
 /** The picks as an answer reads: the options' names in the group's order, then the user's
  *  own words. */
-const namesOf = (options: readonly OptionEntry[], { value, words }: Picks) =>
+const namesOf = (options: readonly OptionEntry[], { value, words, removed }: Picks) =>
   [
     ...options.filter(({ id }) => value.includes(id)).map(({ name }) => name),
+    ...Object.values(removed),
     ...words.map((text) => inlineText(ownName(text))),
   ].join(", ") || "No options selected";
 
@@ -545,7 +565,7 @@ const pick = (
       record("mark", picks, says, attempt),
     ];
   return [
-    picks.value.length || picks.words.length
+    idsOf(picks).length || picks.words.length
       ? record("choose", picks, namesOf(options, picks), attempt)
       : clearAnswer(says),
   ];
@@ -556,9 +576,10 @@ const takeBack = () => clearAnswer("Took back the answer");
 /** What the user has picked, with `text` joining it as an answer in their own words. */
 const pickedWith = (props: OptionsProps, facts: GroupFacts, text?: string): Picks => {
   const config = groupConfig(props);
-  if (text !== undefined && !config.multiple) return { value: [], words: [text] };
+  if (text !== undefined && !config.multiple) return { ...NONE, words: [text] };
   const own = ownWords(props);
   return {
+    removed: removedFrom(props),
     value: pickedIds(props, allOptions(config, facts)),
     words: text === undefined ? own : [...own.filter((words) => words !== text), text],
   };
@@ -659,21 +680,30 @@ export const Options = Html.component({
         ...land(),
       );
     },
-    PressedOwn: ($, { index }) => {
+    PressedAnswer: ($, { index }) => {
       const { props } = $;
+      const { facts } = $.reads;
       const config = groupConfig(props);
-      const own = ownWords(props);
-      const text = own[index];
-      if (text === undefined || !available(props.state)) return $.model;
-      const options = allOptions(config, $.reads.facts);
-      const value = pickedIds(props, options);
-      if (!config.multiple && $.reads.facts.asking)
+      if (!available(props.state)) return $.model;
+      const options = allOptions(config, facts);
+      const picks = pickedWith(props, facts);
+      const gone = Object.entries(picks.removed);
+      // An option the author took out can't be confirmed, so a press only takes it back.
+      const lost = gone[index];
+      if (lost) {
+        const [id, name] = lost;
+        const removed = Object.fromEntries(gone.filter(([each]) => each !== id));
         return $.run(
-          ...pick(props, $.reads.facts, options, { value, words: own }, text),
-        );
-      const words = own.filter((each) => each !== text);
+          ...pick(props, facts, options, { ...picks, removed }, `Took back “${name}”`),
+        ).run(...standOnQuestion());
+      }
+      const text = picks.words[index - gone.length];
+      if (text === undefined) return $.model;
+      if (!config.multiple && facts.asking)
+        return $.run(...pick(props, facts, options, picks, text));
+      const words = picks.words.filter((each) => each !== text);
       return $.run(
-        ...pick(props, $.reads.facts, options, { value, words }, `Took back “${text}”`),
+        ...pick(props, facts, options, { ...picks, words }, `Took back “${text}”`),
       ).run(...reachField());
     },
     Picked: ($, { id }) => {
@@ -694,13 +724,17 @@ export const Options = Html.component({
         : dropped
           ? `Dropped “${option.name}”`
           : `Chose “${option.name}”`;
-      const own = ownWords($.props);
-      if (config.multiple || !own.length)
+      const words = ownWords($.props);
+      const removed = removedFrom($.props);
+      const picks = config.multiple
+        ? { value: next, words, removed }
+        : { ...NONE, value: next };
+      if (config.multiple || !(words.length || Object.keys(removed).length))
         return $.evolve({ reopened: answeredIn($.props, $.reads.facts) }).run(
-          ...pick($.props, $.reads.facts, options, { value: next, words: own }, says),
+          ...pick($.props, $.reads.facts, options, picks, says),
         );
       return $.run(StandOnPick.make({ id }).pipe(Command.asNoop)).run(
-        ...pick($.props, $.reads.facts, options, { value: next, words: [] }, says),
+        ...pick($.props, $.reads.facts, options, picks, says),
       );
     },
     // The second click of a double-click selected a word, so the first was on its way to
@@ -724,7 +758,7 @@ export const Options = Html.component({
         .map((option) => option.id);
       if (ids.length !== (value ? 1 : 0)) return $.model;
       return $.run(
-        ...pick($.props, $.reads.facts, options, { value: ids, words: [] }, words),
+        ...pick($.props, $.reads.facts, options, { ...NONE, value: ids }, words),
       );
     },
     PressedDone: ($) => {
@@ -766,6 +800,7 @@ export const Options = Html.component({
     const optionIds = options.map((option) => option.id);
     const picked = new Set(pickedIds(props, options));
     const own = ownWords(props).map((words) => ({ words, name: ownName(words) }));
+    const removed = Object.entries(removedFrom(props));
     const open = h.reads.settledOpen;
     const collapsed = settled && !open;
     const done = doneStands(props, h.reads.facts);
@@ -822,6 +857,7 @@ export const Options = Html.component({
                     ...options
                       .filter((option) => picked.has(option.id))
                       .map((option) => option.label),
+                    ...removed.map(([, name]) => name),
                     ...own.map(({ name }) => name),
                   ].filter(Boolean),
                   changes,
@@ -836,6 +872,25 @@ export const Options = Html.component({
               offered,
               drawnOptions,
               collapsed,
+            ),
+            ...removed.map(([id, name], index) =>
+              RemovedPick(h, {
+                id,
+                name,
+                face: {
+                  mark: choosable ? "press" : "image",
+                  checked: !confirms,
+                  kept: confirms,
+                  gone: true,
+                  delivered: !confirms && Boolean(taken?.removed[id]),
+                  name: `${REMOVED}: ${name}`,
+                  available: canChoose,
+                  ref: null,
+                },
+                press: OptionsMessage.PressedAnswer({ index }),
+                walk: (binding) => OptionsMessage.Walked({ binding }),
+                collapsed,
+              }),
             ),
             ...own.map(({ words, name }, index) =>
               OwnAnswer(h, {
@@ -854,7 +909,7 @@ export const Options = Html.component({
                   available: canChoose,
                   ref: null,
                 },
-                press: OptionsMessage.PressedOwn({ index }),
+                press: OptionsMessage.PressedAnswer({ index: removed.length + index }),
                 walk: (binding) => OptionsMessage.Walked({ binding }),
                 collapsed,
               }),
@@ -909,7 +964,8 @@ export const Options = Html.component({
                       undefined,
                       { key: "lf-done" },
                       (press) => {
-                        const emptyDone = done && picked.size === 0 && own.length === 0;
+                        const emptyDone =
+                          done && picked.size + removed.length + own.length === 0;
                         const delivered = emptyDone && taken !== null;
                         return keys
                           .control(press, "option.done")
@@ -982,7 +1038,7 @@ const ShowChoice = Mount.makeStream(
           if (own >= 0) {
             if (aimed !== mark) return;
             event.preventDefault();
-            say(OptionsMessage.PressedOwn({ index: own }));
+            say(OptionsMessage.PressedAnswer({ index: own }));
             return;
           }
           // A double-click's second click is for the word it selects, and so are the

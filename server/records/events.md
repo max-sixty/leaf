@@ -370,9 +370,12 @@ the user's decisions:
    last sent it, which the revision's author was never told of. Any other
    decision resting on it stops applying. No decision the user had already replaced
    comes back. A pick also leaves out each member the page's markup no longer holds in
-   the widget, `invalidated` or not, and keeps its name among the user's own words, so
-   what they decided stays on the page and the agent still reads it. That asks again only
-   where it leaves no member and the user wrote no words. A member that `invalidated` took
+   the widget, `invalidated` or not, and sets it apart with the name it had
+   (`detail.removed`, by id), so what they decided stays on the page and the agent still
+   reads it, and neither takes it for the user's own words. The user can take it back; an
+   act that keeps it lists its id in `detail.value` with the rest. Losing it asks again
+   only where it leaves no member and the user wrote no words, until they answer with it
+   already gone. A member that `invalidated` took
    out before it went keeps no name. Leaf tells the agent, as it does
    of a move whose place has gone (`unplacedDecisions`). A member a later revision
    brings back is picked again unless the user has picked since. An action from a tab still showing the old revision is read

@@ -921,7 +921,7 @@ const CHECK_TEMPLATES = {
         .map(([id, name]) => `\u201c${name}\u201d (#${id})`)
         .join(
           ", ",
-        )} in #${v.element}, which the page no longer has; it keeps what they picked as words of theirs, and asks them again where they picked nothing else. Where you only renamed an option, give it its old id back`,
+        )} in #${v.element}, which the page no longer has; it still shows what they picked, by that name and as no longer offered, and asks them again where they picked nothing else. Where you only renamed an option, give it its old id back`,
   ),
   "another-leaf-serving": defineTemplate(
     (

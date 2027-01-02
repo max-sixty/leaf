@@ -220,7 +220,7 @@ test("words sent on a question taking several stand beside its picks and earlier
 test("a press on the user's own words takes them out of the answer", () =>
   tell({ multiple: true, state: marked(["ship"], ["Ask Ana", "Ask Ben"]) }, (s) =>
     s
-      .send({ _tag: "PressedOwn", index: 0 })
+      .send({ _tag: "PressedAnswer", index: 0 })
       .expectExact(marks(["ship"], "Took back “Ask Ana”", ["Ask Ben"]), ...reachField)
       .resolve(RecordAction, Component.noop)
       .resolve(Focus, Component.noop)
@@ -230,7 +230,7 @@ test("a press on the user's own words takes them out of the answer", () =>
 test("a press on the user's own words that answer a question clears the answer", () =>
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
-      .send({ _tag: "PressedOwn", index: 0 })
+      .send({ _tag: "PressedAnswer", index: 0 })
       .expectExact(cleared("Took back “Ship half”"), ...reachField)
       .resolve(RecordAction, Component.noop)
       .resolve(Focus, Component.noop)
@@ -261,7 +261,7 @@ test("an answer says its picks in the group's order, then the user's words as th
 test("a press on the user's own words while the question is asked again answers with them", () =>
   tell({ asking: true, state: reading([], {}, ["Ship half"]) }, (s) =>
     s
-      .send({ _tag: "PressedOwn", index: 0 })
+      .send({ _tag: "PressedAnswer", index: 0 })
       .expectExact(chose([], "Ship half", ["Ship half"]))
       .resolve(RecordAction, Component.noop),
   ));
@@ -583,7 +583,7 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
         { _tag: "Picked", id: "hold" },
         { _tag: "Picked", id: "ship" },
         { _tag: "ReachedForWords" },
-        { _tag: "PressedOwn", index: 0 },
+        { _tag: "PressedAnswer", index: 0 },
         { _tag: "Sent" },
         { _tag: "PressedDone" },
         { _tag: "ToggledSettled" },
@@ -672,7 +672,7 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
         { _tag: "Picked", id: "ship" },
         { _tag: "Picked", id: "hold" },
         { _tag: "Sent" },
-        { _tag: "PressedOwn", index: 0 },
+        { _tag: "PressedAnswer", index: 0 },
         { _tag: "Asked", value: "wait", words: "Wait" },
         { _tag: "Asked", value: "", words: "Clear" },
         { _tag: "ReachedForWords" },
@@ -725,7 +725,7 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
       messages: [
         { _tag: "Picked", id: "ship" },
         { _tag: "Sent" },
-        { _tag: "PressedOwn", index: 0 },
+        { _tag: "PressedAnswer", index: 0 },
         { _tag: "PressedDone" },
         { _tag: "Asked", value: "wait", words: "Wait" },
       ],

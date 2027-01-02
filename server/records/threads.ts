@@ -328,7 +328,8 @@ const actionRestsOn = (
     ? held
     : event.meaning.depends.filter((id) => held.has(id));
   // A member the page no longer holds can still be taken back by a revision that held it.
-  return [...new Set([event.widget, ...named, ...pickedMembers(event)])];
+  const gone = pickedMembers(event).filter((id) => !inside.has(id));
+  return [...new Set([event.widget, ...named, ...gone])];
 };
 
 export const invalidatedUnder = (
@@ -356,11 +357,21 @@ export const pickedMembers = (action: EventMap["action"]): ReadonlyArray<string>
     ? ((action.detail["value"] ?? []) as ReadonlyArray<string>)
     : [];
 
-/** What `member`, which `action` picks, was called when the user picked it. */
-export const pickedName = (
-  { facts }: EventMap["action"],
-  member: string,
-): string | undefined => facts?.names?.[member] ?? facts?.excerpts?.[member];
+/** What each element `event` names was called when the user acted. */
+export const actionNames = (event: EventMap["action"]): Map<string, string> =>
+  new Map([
+    ...Object.entries(event.facts?.excerpts ?? {}),
+    ...Object.entries(event.facts?.names ?? {}),
+  ]);
+
+/** The members `action` picked that the page no longer holds, by id, with the name each
+ *  had: a reading's own fact (`withRemoved`), which no logged action carries. */
+export const removedPicks = (
+  action: EventMap["action"],
+): Readonly<Record<string, string>> =>
+  action.meaning.state?.record?.["kind"] === "attribute"
+    ? ((action.detail["removed"] ?? {}) as Readonly<Record<string, string>>)
+    : {};
 
 const withoutMembers = (
   action: EventMap["action"],
@@ -402,39 +413,34 @@ export const invalidatedReading = (
   return unanswered(reading);
 };
 
-const takesWords = (action: EventMap["action"]): boolean => {
-  const detail = action.meaning.state?.detail;
-  if (!Predicate.isObject(detail)) return false;
-  const properties = detail["properties"];
-  return Predicate.isObject(properties) && Object.hasOwn(properties, "words");
-};
-
 /**
  * `action` on a page whose markup no longer holds every member it picked, as where a
- * revision renames an option. Each lost member stays in the pick by the name it had, as
- * words of the user's own do, where the verb takes them. Where that leaves no member and
- * the user wrote no words, their answer names nothing the page offers, so the question
- * asks again.
+ * revision renames an option. Each lost member stays in the pick under `detail.removed`,
+ * apart from both the members the page holds and the user's own words. Where that leaves
+ * neither, their answer names nothing the page offers, so the question asks again, unless
+ * they gave it with the member already gone.
  */
-const withLostNames = (
+const withRemoved = (
   action: EventMap["action"],
   held: ReadonlySet<string>,
 ): EventMap["action"] => {
   const reading = withoutMembers(action, (member) => !held.has(member));
   if (reading === action) return action;
+  const names = actionNames(action);
+  const lost = pickedMembers(action).filter((member) => !held.has(member));
+  const kept = {
+    ...reading,
+    detail: {
+      ...reading.detail,
+      removed: Object.fromEntries(lost.map((id) => [id, names.get(id) ?? id])),
+    },
+  };
   const written = (action.detail["words"] ?? []) as ReadonlyArray<string>;
-  const lost = pickedMembers(action)
-    .filter((member) => !held.has(member))
-    .flatMap((member) => pickedName(action, member) ?? []);
-  const named = takesWords(action)
-    ? {
-        ...reading,
-        detail: { ...reading.detail, words: [...new Set([...written, ...lost])] },
-      }
-    : reading;
-  return pickedMembers(reading).length === 0 && written.length === 0
-    ? unanswered(named)
-    : named;
+  return pickedMembers(reading).length === 0 &&
+    written.length === 0 &&
+    lost.some((member) => action.meaning.depends.includes(member))
+    ? unanswered(kept)
+    : kept;
 };
 
 /** `action` as a revision that asks its widget's question again leaves it: its state
@@ -533,7 +539,7 @@ export class InForce {
     action: A,
   ): A | EventMap["action"] {
     const held = action === null ? undefined : this.inside.get(action.widget);
-    return action === null || held === undefined ? action : withLostNames(action, held);
+    return action === null || held === undefined ? action : withRemoved(action, held);
   }
 
   private changed(

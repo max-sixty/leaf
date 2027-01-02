@@ -9,7 +9,7 @@
  *   going, and brings back no decision the user had replaced;
  * - that version asks the question again, until the user's next answer to it.
  *
- * A pick leaves out an option a version removed, which asks nothing again.
+ * A pick sets apart an option a version removed, and asks again where nothing else is left.
  *
  * Every reader of what stands agrees: the served projection the browser folds, the
  * question and the undo list.
@@ -368,7 +368,8 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     const { entries } = projected(state, 2);
     expect(entries.find(({ event }) => event.id === "e2")?.event.detail).toEqual({
       value: ["a"],
-      words: ["Slate", "B"],
+      words: ["Slate"],
+      removed: { b: "B" },
     });
     expect(question(state).answer?.value).toEqual(["a"]);
     expect(answered(question(state))).toBe(true);
@@ -385,7 +386,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     const state = reading(documents, events);
     expect(standing(state, CHOOSE)).toEqual([]);
     const kept = desiredEntries(projected(state, 2)).map(({ event }) => event.detail);
-    expect(kept).toEqual([{ value: [], words: ["B"] }]);
+    expect(kept).toEqual([{ value: [], removed: { b: "B" } }]);
     expect(asks(state)).toBe(true);
 
     const wrote = { ...picked(["b"]), detail: { value: ["b"], words: ["Slate"] } };

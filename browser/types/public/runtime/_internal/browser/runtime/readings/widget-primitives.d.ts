@@ -73,6 +73,9 @@ export declare const widgetProps: {
                     readonly detail: {
                         readonly [x: string]: unknown;
                     };
+                    readonly removed?: {
+                        readonly [x: string]: string;
+                    };
                     readonly undoable: boolean;
                     readonly event?: string | undefined;
                 };
@@ -90,6 +93,9 @@ export declare const widgetProps: {
                     readonly detail: {
                         readonly [x: string]: unknown;
                     };
+                    readonly removed?: {
+                        readonly [x: string]: string;
+                    };
                     readonly undoable: boolean;
                     readonly event?: string | undefined;
                 };
@@ -99,6 +105,9 @@ export declare const widgetProps: {
             readonly value: unknown;
             readonly detail: {
                 readonly [x: string]: unknown;
+            };
+            readonly removed?: {
+                readonly [x: string]: string;
             };
             readonly undoable: boolean;
             readonly event?: string | undefined;
@@ -122,6 +131,9 @@ export declare const widgetProps: {
                     readonly detail: {
                         readonly [x: string]: unknown;
                     };
+                    readonly removed?: {
+                        readonly [x: string]: string;
+                    };
                     readonly undoable: boolean;
                     readonly event?: string | undefined;
                 };
@@ -139,6 +151,9 @@ export declare const widgetProps: {
                     readonly detail: {
                         readonly [x: string]: unknown;
                     };
+                    readonly removed?: {
+                        readonly [x: string]: string;
+                    };
                     readonly undoable: boolean;
                     readonly event?: string | undefined;
                 };
@@ -148,6 +163,9 @@ export declare const widgetProps: {
             readonly value: unknown;
             readonly detail: {
                 readonly [x: string]: unknown;
+            };
+            readonly removed?: {
+                readonly [x: string]: string;
             };
             readonly undoable: boolean;
             readonly event?: string | undefined;

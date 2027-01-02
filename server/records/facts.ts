@@ -29,7 +29,15 @@ import {
   rewrittenBodies,
 } from "./projection";
 import type { ServedHistoryRow } from "./served-readings";
-import { type FoldedThread, coordinateKey, eventThreads, unsent } from "./threads";
+import {
+  type FoldedThread,
+  actionNames,
+  coordinateKey,
+  eventThreads,
+  pickedMembers,
+  removedPicks,
+  unsent,
+} from "./threads";
 
 const SECTION_EXCERPT_CHARS = 400;
 const PY_WS_STRIP_RE = /^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$/g;
@@ -172,13 +180,6 @@ export const ownWords = (event: WidgetEvent): Array<string> => {
   return Array.isArray(raw) ? [...(raw as ReadonlyArray<string>)] : [];
 };
 
-const actionNames = (event: WidgetEvent): Map<string, string> => {
-  const out = new Map<string, string>();
-  for (const [k, v] of Object.entries(event.facts?.excerpts ?? {})) out.set(k, v);
-  for (const [k, v] of Object.entries(event.facts?.names ?? {})) out.set(k, v);
-  return out;
-};
-
 export const widgetFacts = (
   event: WidgetEvent,
   reading: SourceReading,
@@ -229,6 +230,17 @@ export const widgetFacts = (
         computed.names[id] = excerptWords(words, SECTION_EXCERPT_CHARS);
       }
     }
+    // An option the page no longer holds keeps what it was called when it was picked.
+    for (const { event: earlier } of projection.classified.values()) {
+      if (earlier.widget !== event.widget) continue;
+      for (const id of pickedMembers(event)) {
+        if (byId.has(id)) continue;
+        for (const field of ["excerpts", "names"] as const) {
+          const said = earlier.facts?.[field]?.[id];
+          if (said !== undefined) computed[field][id] = said;
+        }
+      }
+    }
     facts = computed;
   }
 
@@ -247,7 +259,8 @@ export const actionSummary = (event: EventMap["action"]): ServedActionWords => {
     return {
       form: "choice",
       chosen: [
-        ...chosen((event.detail["value"] ?? []) as ReadonlyArray<string>),
+        ...chosen(pickedMembers(event)),
+        ...Object.values(removedPicks(event)),
         ...ownWords(event),
       ],
     };

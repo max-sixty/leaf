@@ -114,6 +114,8 @@ interface ActionValue<Value = unknown, Detail extends Readonly<Record<string, un
     action: string | null;
     value: Value;
     detail: Detail;
+
+    removed?: Record<string, string>;
 }
 interface UnitValue<Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>> {
     detail?: never;

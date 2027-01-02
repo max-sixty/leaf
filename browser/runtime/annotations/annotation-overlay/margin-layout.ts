@@ -152,8 +152,8 @@ import type { InventoryRow as Entry } from "../../features/annotation-inventory.
 import type { ResolvedTarget } from "../../readings/resolved-target.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { CompleteUnion } from "../../../types/contract.js";
-import type { Pin } from "./margin-placement.js";
-import type { Band, Fold, Folds } from "./pin-placement.js";
+import type { Move, Pin } from "./margin-placement.js";
+import type { Band, Fold, Folds, Strip } from "./pin-placement.js";
 import type {
   CarriedHiddenRead,
   CarriedTargetRead,
@@ -205,7 +205,6 @@ type TargetRead = CarriedTargetRead & {
 type ShownRead = TargetRead & { shown: true; extent: Box; top: number };
 type HiddenRead = CarriedHiddenRead & { options: RowOptions; shown: false };
 type Read = CompleteUnion<TargetRead | HiddenRead>;
-type Move = { x: number; y: number };
 type Seating = {
   frame: Move;
   read: ShownRead;
@@ -215,6 +214,7 @@ type Seating = {
   pin: Pin | null;
   fold: Fold | null;
   band: Band;
+  strip: Strip;
   pass: number;
   moved: Move | null;
   // Where the rail stood when the row was read, or null where none stood (`railAt`).
@@ -225,7 +225,7 @@ type PlacedRow = {
   rect: Box;
   held: boolean;
   came: number | undefined;
-  pushed: number | undefined;
+  pushed: Move | undefined;
   read: ShownRead;
   holding?: Box;
   step?: number;
@@ -238,6 +238,7 @@ type PlacedRow = {
   dx?: number;
   dy?: number;
   band?: Band;
+  strip: Strip;
 };
 type PassContext = {
   windowX: number;
@@ -1137,7 +1138,9 @@ function standLayout(
     scheduleRowLayout();
   }
 
-  const pushes = new Map<HTMLElement, number>();
+  // How far each row stands from its place beside its target: below it, and for a rail row
+  // right of the rail's inner edge (`placeRailRow`).
+  const pushes = new Map<HTMLElement, Move>();
   // The layout pass each row came at (`arrivals`). One shared order seats held rows
   // first, then earlier arrivals, across both postures. Each row takes the room left
   // by final rectangles already seated: news moves nothing already seated.
@@ -1522,6 +1525,7 @@ function standLayout(
           kept: seating,
           dx,
           dy,
+          strip: seating.strip,
         };
       }
       const box = read.row.getBoundingClientRect();
@@ -1543,14 +1547,15 @@ function standLayout(
         held,
         // At its distance from its words, as a rail row is held, since they may have moved.
         ...(read.place === "pin" && held
-          ? { holding: shifted(box, 0, read.top + pushes.get(read.row)! - box.top) }
+          ? { holding: shifted(box, 0, read.top + pushes.get(read.row)!.y - box.top) }
           : {}),
         came: came.get(read.row),
         pushed: pushes.get(read.row),
         read,
+        strip: { shown: null },
       };
     });
-    const deciding = placePins(placed, {
+    const seatingReads = placePins(placed, {
       bands,
       shell,
       pinInset,
@@ -1579,7 +1584,7 @@ function standLayout(
         entry.fold = seating.fold;
       }
       entry.home = entry.rect;
-      occupied.add(placePinEntry(entry, occupied, shell, folds, deciding));
+      occupied.add(placePinEntry(entry, occupied, shell, folds, seatingReads));
     }
     return { placed, taken };
   }
@@ -1617,6 +1622,7 @@ function standLayout(
           pin: entry.pin ?? null,
           fold: entry.fold ?? null,
           band: entry.band!,
+          strip: entry.strip,
           pass,
           moved: null,
           rail: railAt(context),
@@ -1645,7 +1651,10 @@ function standLayout(
         kept.seatBottom = rect.bottom + push - dy;
         if (!outsideWindow(top, rect.bottom + push)) afterScript(layoutMarginRows);
       }
-      pushes.set(row, top - read.top - dy);
+      pushes.set(row, {
+        x: read.place === "rail" ? Math.max(0, left - rect.left) : 0,
+        y: top - read.top - dy,
+      });
       recordSeating(entry, top, rect.bottom + push);
       if (read.carrierPaint) {
         carriers.paintCarrier(read.carrierPaint);

@@ -482,6 +482,40 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     });
   });
 
+  test("a paragraph's markers stand clear of a wide table under it", async ({
+    page,
+    serve,
+  }) => {
+    const words = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const cells = Array.from({ length: 11 }, (_, i) => `<td>Column ${i}</td>`).join("");
+    const served = await serve(
+      leafPage(
+        "Wide table",
+        `<h1>Stock</h1><p>An opening line.</p>
+<p id="days">Open on ${words.join(", ")}.</p>
+<table id="stock">${`<tr>${cells}</tr>`.repeat(6)}</table>`,
+      ),
+      { events: words.map((day) => commentOn("days", `About ${day}`, day)) },
+    );
+    await openPage(page, served.url);
+    const markers = page.locator('[data-lf-margin-for="days"][data-lf-place="rail"]');
+    // Room for two markers beside the column, then for all of them.
+    for (const width of [940, 1440]) {
+      await resized(page, width, 900);
+      await marginsLaidOut(page);
+      await expect(markers).toHaveCount(words.length);
+      const table = (await page.locator("#stock").boundingBox())!;
+      const first = (await markers.first().boundingBox())!;
+      expect(first.x + first.width, "the table runs under the rail").toBeLessThan(
+        table.x + table.width,
+      );
+      for (const marker of await markers.all()) {
+        const box = (await marker.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(table.y);
+      }
+    }
+  });
+
   test("a row returns to its target once its options are put away", async ({
     page,
     serve,

@@ -1,9 +1,10 @@
 /* Where a margin row stands, folded from rectangles the layout pass has already read.
 
    A row stands in one of two postures. In the rail it hangs off the column, in the strip
-   the page reserves beside it. As a pin it stands over the page by its target, on the
-   first seat touching the target that covers nothing (`placeRow`). Nothing here
-   moves the page's content: a row's posture, seat and push are the row's own geometry.
+   the page reserves beside it, clear of any wide block running under the rail
+   (`placeRailRow`). As a pin it stands over the page by its target, on the first seat
+   touching the target that covers nothing (`placeRow`). Nothing here moves the page's
+   content: a row's posture, seat and push are the row's own geometry.
    The layout pass writes the seat as the row's `margin-left` and `margin-top`, which
    stand it in its lane's grid cell (annotation-theme.css, at .lf-margin-cluster); only
    the carrier a row stands in is anchor-positioned.
@@ -17,6 +18,8 @@ import { overlaps } from "../../shared/rect.js";
 
 import type { Box } from "../../base/box.js";
 
+/** How far something has moved, or stands off, across and down the page. */
+export type Move = { x: number; y: number };
 /** What a rect overlaps first, if anything. */
 type Blocked = (rect: Box) => Box | undefined;
 export type SeatSet = {
@@ -36,7 +39,6 @@ export type Row = {
   rect: Box;
   came?: number | undefined;
   held?: boolean | Box | null;
-  pushed?: number | undefined;
 };
 export type Pin = {
   came?: number | undefined;
@@ -129,9 +131,9 @@ export class Footprints {
   }
 }
 
-// A rail row that would stand over an occupied footprint is pushed down. The layout
-// owns the shared seating order (`inSeatingOrder`); bands across the page do not
-// collide. Pins use `placeRow`: packing a chosen pin again could move it into words.
+// A rail row that would stand over an occupied footprint is pushed down, where the page
+// leaves room below (`placeRailRow`). The layout owns the shared seating order
+// (`inSeatingOrder`); bands across the page do not collide. Pins use `placeRow`: packing a chosen pin again could move it into words.
 // `occupied` holds the final footprints already placed in the shared seating order,
 // including revealed held labels. Later rows in either posture avoid those footprints.
 //
@@ -143,7 +145,11 @@ export class Footprints {
 // moves the row down, so the footprints from where it starts are read in order of their
 // tops until one stands wholly below it.
 export function packRow(
-  { rect, held, pushed = 0 }: Pick<Row, "rect" | "held" | "pushed">,
+  {
+    rect,
+    held,
+    pushed = 0,
+  }: Pick<Row, "rect" | "held"> & { pushed?: number | undefined },
   gap: number,
   occupied: Footprints,
 ) {
@@ -154,6 +160,67 @@ export function packRow(
     if (overlapsAcross(box, rect) && top < box.bottom + gap) top = box.bottom + gap;
   }
   return top - rect.top;
+}
+
+// Where a rail row stands, its footprint as it will be drawn. The rail covers nothing of
+// the page, and a block wider than the column, such as a table, can run under it above or
+// below the row's own. So where packing would push a row over one, the row takes the next
+// place to the right level with its line, or as near below as is free, and where the
+// window ends first, the nearest above. No place past such a block is offered, since a row
+// there reads as something else's. Where none is clear the row stands where packing put it.
+//
+// `coverIn` answers what the page shows across a band of the strip, and `highest` the top
+// no row stands above. Both are asked only of a row another has pushed, since one level
+// with its line stands beside its own block, and only as far as it needs: pushed rows are
+// common, and wide blocks are not.
+//
+// A held row stays where it stands (`pushed`), though one widened by its options steps
+// back from the shell.
+export function placeRailRow(
+  { rect, held, pushed }: { rect: Box; held: boolean; pushed?: Move | undefined },
+  {
+    gap,
+    occupied,
+    shell,
+    coverIn,
+    highest,
+  }: {
+    gap: number;
+    occupied: Footprints;
+    shell: number;
+    coverIn: (band: Pick<Box, "top" | "bottom">) => readonly Box[];
+    highest: () => number;
+  },
+): Box {
+  const at = (x: number) => shifted(rect, Math.min(x, shell - rect.right), 0);
+  const packed = (from: Box) =>
+    shifted(from, 0, packRow({ rect: from, held, pushed: pushed?.y }, gap, occupied));
+  if (held) return packed(at(pushed?.x ?? 0));
+  const level = at(0);
+  const first = packed(level);
+  if (first.top === level.top) return first;
+  const below = coverIn({ top: level.top, bottom: first.bottom });
+  const clears = (cover: readonly Box[], passed: Box) =>
+    !cover.some((box) => overlaps(box, passed));
+  if (clears(below, { ...first, top: level.top })) return first;
+  const columns: Box[] = [];
+  const pitch = rect.right - rect.left + gap;
+  for (let x = pitch; rect.right + x <= shell; x += pitch) columns.push(at(x));
+  for (const from of columns) {
+    const seat = packed(from);
+    if (seat.bottom <= first.bottom && clears(below, { ...seat, top: from.top }))
+      return seat;
+  }
+  const top = highest();
+  const over = coverIn({ top, bottom: level.bottom });
+  const near: Blocked = (seat) =>
+    occupied.hit({ ...seat, top: seat.top - gap, bottom: seat.bottom + gap });
+  const above = [level, ...columns]
+    .map((from) => ({ from, seat: slid(from, near, gap, "up", top) }))
+    .flatMap(({ from, seat }) =>
+      seat && clears(over, { ...seat, bottom: from.bottom }) ? [seat] : [],
+    );
+  return above.sort((a, b) => b.top - a.top)[0] ?? first;
 }
 
 // The pass each row came at, carried from the last pass's answer (`previous`) to this
@@ -605,11 +672,7 @@ export function placeRow(
 // moves with both, so the pin keeps its seat beside its target, and a field added to it
 // moves here. Only the bounds' sides move with the scroll alone, since they keep the pin
 // from widening the page.
-export function shiftedPin(
-  pin: Pin,
-  scroll: { x: number; y: number },
-  move: { x: number; y: number } = { x: 0, y: 0 },
-): Pin {
+export function shiftedPin(pin: Pin, scroll: Move, move: Move = { x: 0, y: 0 }): Pin {
   const dx = scroll.x + move.x;
   const dy = scroll.y + move.y;
   const at = (box: Box) => shifted(box, dx, dy);
@@ -686,13 +749,14 @@ function leastCovering(
   return best;
 }
 
-// `seat` moved past each box `blocked` finds it overlapping, `left` or `down`, or null
-// once it passes `limit`: the left edge it may not cross, or the bottom it may not.
+// `seat` moved past each box `blocked` finds it overlapping, `left`, `up` or `down`, or
+// null once it passes `limit`: the left or top edge it may not cross, or the bottom it
+// may not.
 function slid(
   seat: Box,
   blocked: Blocked,
   gap: number,
-  way: "left" | "down",
+  way: "left" | "up" | "down",
   limit: number,
 ) {
   let rect = seat;
@@ -702,8 +766,17 @@ function slid(
     rect =
       way === "left"
         ? { ...rect, left: hit.left - gap - width, right: hit.left - gap }
-        : { ...rect, top: hit.bottom + gap, bottom: hit.bottom + gap + height };
-    if (way === "left" ? rect.left < limit : rect.bottom > limit) return null;
+        : way === "up"
+          ? { ...rect, top: hit.top - gap - height, bottom: hit.top - gap }
+          : { ...rect, top: hit.bottom + gap, bottom: hit.bottom + gap + height };
+    if (
+      way === "left"
+        ? rect.left < limit
+        : way === "up"
+          ? rect.top < limit
+          : rect.bottom > limit
+    )
+      return null;
   }
   return rect;
 }

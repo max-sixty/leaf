@@ -51,10 +51,12 @@
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
  *   that replaces one of its boxes takes the offset back too.
  *
- * A revision can fold what the user points at, which the line at the edge says nothing of.
- * So a revision also takes the passage under the pointer, or the one a surface they are on
- * is about (`pointedPassage`), and where it folds that, opens it and keeps it as their
- * place, unless that would switch a view switcher that stood before it. Where it doesn't, the place above stands, wherever the pointer rests.
+ * A revision can fold what the user points at or has focus on, which the line at the edge
+ * says nothing of. So a revision also takes that passage (`pointedPassage`), and where it
+ * folds it, opens it and keeps it as their place, but for a control they have just answered
+ * a question with (features/version-continuity.js, `restoreThroughRevision`), and but where
+ * that would switch a view switcher that stood before it. Otherwise the place above stands
+ * and opens nothing: where its line is folded away, the fold stands for it.
  *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
  * the user to it. The live nodes in one are held weakly, so a revision that replaces them
@@ -192,7 +194,11 @@ export type ReadingPlace = Partial<Anchor> & {
   };
   [DRAWN_PLACE]?: LiveCut;
   [WORDLESS]?: WeakRef<Element>;
-  [LINE_BLOCKS]?: (LiveCut | null)[];
+  [LINE_BLOCKS]?: {
+    before: WeakRef<Element> | null;
+    own: LiveCut;
+    next: LiveCut | null;
+  };
   [REGION_BAND]?: number;
 };
 // Where the landing edge stands in a box: `through` its height, and `below` its top.
@@ -905,8 +911,8 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     // line only where no section does.
     const x = column.xs[0] as number;
     const cut = drawnAt(column, box, x, boxTop);
-    const around = cut && closestAcross(cut.box, ADDRESSABLE);
-    if (around) {
+    const around = cut && addressableAt(cut.box);
+    if (around && around !== box && isWithin(around, box)) {
       section = around;
       landmark = null;
     }
@@ -941,19 +947,21 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
         elementTop: holder && shownBox(holder).top - boxTop,
       };
     }
-    if (named)
-      view[LINE_BLOCKS] = [
-        named.previousElementSibling,
-        named,
-        named.nextElementSibling,
-      ].map(
-        (at) =>
-          at && {
-            node: new WeakRef(at),
-            through: 0,
-            below: boxTop - shownBox(at).top,
-          },
-      );
+    if (named) {
+      const stands = (at: Element) => ({
+        node: new WeakRef(at),
+        through: 0,
+        below: boxTop - shownBox(at).top,
+      });
+      const { previousElementSibling: before, nextElementSibling: next } = named;
+      view[LINE_BLOCKS] = {
+        // Only compared with what stands there later, so it counts though a closed box hides it.
+        before: before && new WeakRef(before),
+        own: stands(named),
+        // What a closed box holds stands nowhere, as the words after a closed summary.
+        next: next && !closedOver(next) ? stands(next) : null,
+      };
+    }
     const drawing = cut ?? paneAbove(box, x, boxTop, foot);
     if (drawing) {
       const { box: node, ...at } = drawing;
@@ -967,63 +975,90 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   return view;
 }
 
-/** The passage the user points at, or that the surface they are on is about, as a place
- *  read where `page`, the place the page is at, was. Null where neither names words. */
+const hasText = (at: Element) =>
+  [...at.childNodes].some((node) => isText(node) && /\S/.test(node.data));
+// The run of words in no text block, as an option's are, in the nearest box round `at` that
+// holds any, or -1 where a text block stands in that box first, as round blank space. So
+// what a widget generated, as the line drawn from an option's `<small>`, is beside the
+// words it is about.
+function looseRunAt(at: Element) {
+  const runs = pageRuns();
+  for (let box: Element | null = at; box && !holdsWords(box); box = upFrom(box)) {
+    const run = runs.findIndex(
+      ({ block, segments }) =>
+        !block && isWithin(segments[startOf(segments, box!)]!.node, box),
+    );
+    if (run >= 0) return run;
+  }
+  return -1;
+}
+/** The passage the user is at, as a place read where `page`, the place the page is at, was:
+ *  the line the pointer rests on, else the one that what holds their focus stands on or is
+ *  about. Null where neither names words. */
 export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
   const band = landingBand(pageScroller);
   const body = pageDocument();
-  const column = band && columnIn(null, body);
-  if (!page || !band || !column) return null;
+  if (!page || !band) return null;
+  const point = pointsInPage();
   const held = recentPlaceInput() === "focus" ? focusInSight() : null;
-  const about = held && subjectOf(held);
-  const point = about ? null : pointsInPage();
-  const at = about
-    ? placeHolder(about)
-    : point && elementsAt(point.x, point.y, document).find(standsIn(column, false));
-  if (!at || (about && !seenAtRest(about))) return null;
-  const y = about ? placeBox(about).top : point!.y;
-  // The margin beside a passage names nothing in it.
-  const names = ({ block }: Line) => {
-    if (!point) return isWithin(at, block) || isWithin(block, at);
-    const { left, right, top, bottom } = placeBox(block);
-    return point.x >= left && point.x < right && y >= top && y < bottom;
-  };
-  // In the space between two lines the pointer names the lower, and under a block's last
-  // line, that one.
-  const lines = [...linesDown(column)];
-  const named = lines.filter(names);
-  const first = named.find(({ box }) => y < box.bottom) ?? named.at(-1);
-  if (!first) return null;
-  // A line whose words can't be told from others like them, as a diff's file name, leaves it
-  // to the next that can.
-  for (const { segments } of lines.slice(lines.indexOf(first))) {
-    const quoted = lineAnchor(segments);
-    if (quoted)
-      return {
-        ...quoted.anchor,
-        y: page.y,
-        scroller: page.scroller,
-        width: page.width,
-        revision: page.revision,
-        quoteTop: segmentsBox(segments).top - band.top,
-      };
+  const mark = held && (subjectOf(held) ?? held);
+  const at = mark
+    ? placeHolder(mark)
+    : point &&
+      // Whatever scrolls it or sticks it in the window, as a playground's controls do.
+      elementsAt(point.x, point.y, document).find(
+        (node) => !inChrome(node) && !inUi(node),
+      );
+  if (!at || !isWithin(at, body) || inChrome(at) || (mark && !seenAtRest(mark)))
+    return null;
+  const y = mark ? placeBox(mark).top : point!.y;
+  // What they are on can stand below the band, beside a strip of Leaf's at its foot.
+  const foot = Math.max(band.bottom, mark ? placeBox(mark).bottom : y + 1);
+  const runs = pageRuns();
+  const { runsAt } = pageBlocks();
+  let block = blockAt(at);
+  while (block && !runsAt.has(block)) block = blockAt(upFrom(block));
+  let run = block ? runsAt.get(block)![0]! : -1;
+  if (!block && (mark || underPointer() || hasText(at))) run = looseRunAt(at);
+  // A control with no words round it, as a diff's own, names the next below it.
+  if (run < 0 && mark)
+    run = runs.findIndex(({ segments }) => renderedOrder(segments[0]!.node, at) > 0);
+  const range = document.createRange();
+  // In the space between two lines they are at the lower, and under a block's last line, at
+  // that one. A line whose words can't be told from others like them, as a diff's file name,
+  // leaves it to the next that can.
+  for (; run >= 0 && run < runs.length; run++) {
+    const { segments } = runs[run]!;
+    let line = lineAt(segments, startOf(segments, at), band.top, foot, range);
+    while (line) {
+      const next = lineAt(segments, line.at, line.box.bottom, foot, range);
+      const quoted = (y < line.box.bottom || !next) && lineAnchor(line.segments);
+      if (quoted)
+        return {
+          ...quoted.anchor,
+          y: page.y,
+          scroller: page.scroller,
+          width: page.width,
+          revision: page.revision,
+          quoteTop: segmentsBox(line.segments).top - band.top,
+        };
+      line = next;
+    }
   }
   return null;
 }
 /** What a revision folded of the words a place names, for its caller to open: the element
  *  holding them, or the widget to ask for them where it holds them undrawn. Null where the
  *  page shows them, where nothing can open them or its widget's data holds them no more,
- *  where opening them would switch the user from a view they can stay on, in a view
- *  switcher that `before`, the source the revision replaced, has by the same `id`, and for
- *  a page left at its top. */
-export function foldedPassage(view: ReadingPlace, before: SourceIndex) {
-  if (!view.quote || view.start) return null;
-  if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE])) return null;
+ *  and where opening them would switch the user from a view they can stay on, in a view
+ *  switcher that `before`, the source the revision replaced, has by the same `id`. */
+export function foldedPassage(view: ReadingPlace, before?: SourceIndex) {
+  if (!view.quote) return null;
   const anchor = { ...view, quote: view.quote, element: view.element ?? null };
   const at = resolveAnchor(anchor);
   const [words] = targetSegments(at);
   const holder = words ? renderedParent(words.node) : elementOf(view);
-  for (let box = holder; box; box = renderedParent(box)) {
+  for (let box = before && holder; before && box; box = renderedParent(box)) {
     const switcher = closings(box).includes("view") && viewHolder(box);
     if (!switcher) continue;
     const stood = viewChildren(before.byId.get(switcher.id)?.children);
@@ -1048,7 +1083,10 @@ const drawnQuote = (view: ReadingPlace) => {
   const segments = targetSegments(
     view.quote ? resolveAnchor({ ...view, quote: view.quote }) : null,
   );
-  return segments.every(({ node }) => drawsTextInView(renderedParent(node)))
+  // WebKit counts a widget's own words in a closed disclosure as drawn.
+  return segments.every(
+    ({ node }) => drawsTextInView(renderedParent(node)) && !closedOver(node),
+  )
     ? segments
     : [];
 };
@@ -1065,9 +1103,9 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
   if (drawn) return drawn;
   const segments = drawnQuote(view);
   const rewritten = view.revision !== readAtom(runtimeAtoms.revision);
-  const [before, own, next] = (rewritten && view[LINE_BLOCKS]) || [];
+  const { before, own, next } = (rewritten && view[LINE_BLOCKS]) || {};
   const closedUp =
-    next?.node.deref()?.previousElementSibling === (before?.node.deref() ?? null);
+    next?.node.deref()?.previousElementSibling === (before?.deref() ?? null);
   return segments[0]
     ? {
         node: segments[0].node,
@@ -1076,6 +1114,15 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
         quoted: true,
       }
     : live(closedUp ? next : own);
+}
+// The closed box now over a passage's words, which stands where their line stood, as a
+// fold made on the page does (user-place.js, `holdPlace`).
+function foldOf(view: ReadingPlace, body: Element = pageDocument()) {
+  const folded = foldedPassage(view);
+  const fold = folded && closedOver(folded.widget ?? folded.words!);
+  return fold && isWithin(fold, body) && drawn(fold)
+    ? { node: fold, top: () => placeBox(fold).top, was: Number(view.quoteTop) }
+    : null;
 }
 const standsWordless = (view: ReadingPlace) =>
   Boolean(view[WORDLESS]?.deref()?.isConnected);
@@ -1094,7 +1141,7 @@ function sectionOf(view: ReadingPlace) {
 // What a place stands on now: the live focused destination, or else what a restore finds.
 // Null where the page draws none of it, so only its own scroller's offset can take it.
 function landmarkOf(view: ReadingPlace) {
-  return focusedPlace(view) ?? passageOf(view) ?? sectionOf(view);
+  return focusedPlace(view) ?? passageOf(view) ?? foldOf(view) ?? sectionOf(view);
 }
 // Whether the page has yet to draw what a place names: its passage, which only its section
 // stands for meanwhile, or, for a place without words, its section down to the part that
@@ -1131,7 +1178,7 @@ export function placeOffset(view: ReadingPlace, region: ReadingRegion | null = n
 // Whether `box` has moved the line a place named from the landing edge it was read at,
 // which scroll anchoring keeps it at.
 export function leftPlace(view: ReadingPlace, box: Element) {
-  const line = drawnPlace(view[DRAWN_PLACE] ?? view[LINE_BLOCKS]?.[1]);
+  const line = drawnPlace(view[DRAWN_PLACE] ?? view[LINE_BLOCKS]?.own);
   const band = landingBand(box);
   return !line || !band || Math.abs(line.top() - band.top) > SCROLL_SLACK;
 }
@@ -1201,7 +1248,7 @@ export function restorePlace(
   } else {
     if (!band) return;
     const passage = passageOf(view, body);
-    const mark = passage ?? sectionOf(view);
+    const mark = passage ?? foldOf(view, body) ?? sectionOf(view);
     const fits = rawOffsetFits(view, box);
     const holder = mark && (isText(mark.node) ? renderedParent(mark.node) : mark.node);
     if (holder && !drawn(holder)) drawForLanding(holder);

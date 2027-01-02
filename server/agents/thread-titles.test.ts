@@ -69,7 +69,7 @@ const UNAVAILABLE = {
   codexErrorInfo: "other",
 };
 const HTML =
-  "<!doctype html><html><head><title>t</title></head><body><section id='daily'><p>Export runs nightly</p></section><ul><li id='energy'>Energy demand failed</li></ul></body></html>";
+  "<!doctype html><html><head><title>t</title></head><body><section id='daily'><p>Export runs nightly</p></section><ul><li id='energy'>Energy demand failed</li></ul><h2>Wind</h2><div><p id='bare'><img src='data:,' alt=''></p></div></body></html>";
 
 const makeLayer = (env: TestEnv) =>
   WakeNotifier.liveLayer.pipe(
@@ -548,6 +548,11 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       assert.include(row, "<passage>\nEnergy demand failed\n</passage>");
       assert.notInclude(row, "<page>");
 
+      // The page's title can be about another picture, and the heading over one says more.
+      const bare = yield* asked({ element: "bare" });
+      assert.include(bare, "<passage>\nWind\n</passage>");
+      assert.notInclude(bare, "<page>");
+
       const shown = { label: "sales 9, day 13" };
       const drawn = yield* asked({ element: "daily", item: "day-13", shown });
       assert.include(drawn, "<passage>\nsales 9, day 13\n</passage>");
@@ -561,7 +566,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       assert.include(pressed, "<passage>\nExport runs nightly\n</passage>");
 
       const circled = yield* asked(
-        { element: "daily" },
+        { element: "daily", shown: { label: "Export times" } },
         {
           strokes: [
             [
@@ -575,7 +580,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
           excerpt: "nightly",
         },
       );
-      assert.include(circled, "<passage>\nnightly\n</passage>");
+      assert.include(circled, "<passage>\nExport times\nnightly\n</passage>");
 
       const quote = "b = \\sigma^2 a";
       const term = yield* asked({ element: null, quote, shown: { excerpt: "σ2" } });

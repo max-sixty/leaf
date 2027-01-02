@@ -114,7 +114,6 @@ import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
-import { pointedPassage } from "../readings/reading-place.js";
 import { recentPlaceInput, underPointer } from "../readings/user-place.js";
 import {
   captureCarry,
@@ -977,8 +976,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         ): Install {
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
-          const captured = continuity.captureView();
-          const view = { ...captured, pointed: pointedPassage(captured.page) };
+          const view = continuity.captureThroughRevision();
           const before = registry.get(pageSourceIndexAtom);
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
@@ -1084,7 +1082,12 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
-                  await continuity.restoreThroughRevision(view, before, currentIntent);
+                  await continuity.restoreThroughRevision(
+                    view,
+                    before,
+                    currentIntent,
+                    restoreFocus,
+                  );
                   reportRevision(null);
                   restoreCarryScroll();
                   const control = underPointer();
@@ -1122,15 +1125,6 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           Effect.andThen(Effect.never),
         );
 
-        // Code that reads a file every few seconds looks, until its first turn, like code
-        // that read it once. A reload before then would hide that from the next document
-        // too, so a file written faster than the code reads it would reload the page on
-        // every write.
-        const timersHeard = createStateAtom(false);
-        yield* Effect.sleep("5 seconds").pipe(
-          Effect.andThen(Effect.sync(() => timersHeard.set(true))),
-          Effect.forkScoped,
-        );
         // Whether a revision changes a data file that this document's code still shows as it
         // was when the page loaded.
         const dataDigests = (source: HTMLElement): Record<string, string> =>
@@ -1206,12 +1200,12 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               registry.set(heldBy, holds ? hold : null);
               return holds ? null : { revision: target.revision, install };
             };
-          const reloads = (early: (get: AtomRead) => boolean = () => false) =>
+          const reloads = () =>
             admitted(
               (get) =>
                 host.midComposition(get) ||
                 (typesText(focused(get)) && get(documentHoldsKeysAtom)),
-              (get) => pressHeld(get) || handsBusy(get) || early(get),
+              (get) => pressHeld(get) || handsBusy(get),
               reloadInto,
             );
           if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
@@ -1247,7 +1241,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           // install draws.
           return () => {
             if (superseded()) return null;
-            if (outdated(source)) return reloads((get) => !get(timersHeard.atom))();
+            if (outdated(source)) return reloads()();
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
               held: shown().root,
               arriving: layerRoot(source.ownerDocument),

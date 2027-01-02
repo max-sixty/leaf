@@ -741,6 +741,7 @@ export const dataDigests = (
     [...artifact.resources].flatMap(([logical, { digest }]) => {
       const type = resourceType(logical);
       return logical.startsWith("/page/") &&
+        logical !== PAGE_DECLARATIONS &&
         type !== "application/javascript" &&
         !DRAWN_TYPES.some((drawn) => type.startsWith(drawn))
         ? [[logical, digest]]

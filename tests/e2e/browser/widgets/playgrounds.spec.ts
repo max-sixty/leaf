@@ -126,6 +126,7 @@ interface ActionEvent {
   readonly widget: string;
   readonly revision: number;
   readonly attention: boolean;
+  readonly summary?: string;
   readonly detail: ActionDetail;
 }
 
@@ -2516,6 +2517,29 @@ test("a preset under the pointer is neither sent nor left over an undo", async (
   await expect(preview).toHaveText("Gap of 4");
 });
 
+test("Undo after a preset takes the preset back, not what was typed before it", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "A field that joins the form from outside it",
+    `<lf-group id="gap-q" label="How wide a gap?"><lf-playground id="gaps" controls="top"><form id="gap-form">
+<button id="wide" commandfor="gaps" command="--set" value="gap=7">Wide</button>
+<label for="gap">Gap</label><input id="gap" type="range" name="gap" min="1" max="9" value="4">
+<button>Use this gap</button></form>
+<label>Shop <input id="shop" name="shop" form="gap-form"></label></lf-playground></lf-group>`,
+  );
+  const shop = page.locator("#shop");
+  await shop.fill("Harbour Books");
+  await btn(page, "Wide", true).click();
+  await expect(page.locator("#gap")).toHaveValue("7");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("#gap")).toHaveValue("4");
+  await expect(shop).toHaveValue("Harbour Books");
+});
+
 test("a preset scrolled under a still pointer leaves the preview alone until the pointer moves @firefox", async ({
   page,
   serve,
@@ -3586,6 +3610,90 @@ test(
     expect(await boxes(), "once changed").toEqual(before);
   },
 );
+
+test("an answer reads in the words the page plainly gives each field, or else by its name", async ({
+  page,
+  serve,
+}) => {
+  const mark = (name: string) =>
+    `<label><input type="radio" name="${name}" value="p"> Pass</label>
+<label><input type="radio" name="${name}" value="f" checked>
+  <span><i aria-hidden="true">A bad answer</i> <b>Fail</b> <small>Doesn't hold up</small></span></label>`;
+  const range = (attributes: string) =>
+    `<input type="range" min="0" max="9" value="4" ${attributes}>`;
+  // Each part of the form, and what it is recorded as.
+  const parts: readonly (readonly [string, string])[] = [
+    [
+      `<fieldset><legend>Is it true?</legend>${mark("true")}</fieldset>`,
+      "Is it true? Fail",
+    ],
+    [`<fieldset aria-label="Brief">${mark("brief")}</fieldset>`, "Brief: Fail"],
+    [
+      `<fieldset><legend>Is it kind?</legend>${mark("kind")}<label>Why? <input name="why" value="because"></label></fieldset>`,
+      "Is it kind? Fail · Why? because",
+    ],
+    [
+      `<fieldset><legend>Two in one</legend>${mark("one")}${mark("other")}</fieldset>`,
+      "one: Fail · other: Fail",
+    ],
+    [
+      `<fieldset><legend>Faults</legend><label><input type="checkbox" name="faults" value="l" checked> Too long</label>
+<label><input type="checkbox" name="faults" value="v" checked> Vague</label></fieldset>`,
+      "Faults: Too long, Vague",
+    ],
+    [
+      `<label><span>Severity</span> <select name="severity"><option value="1">Minor</option></select></label>`,
+      "Severity: Minor",
+    ],
+    [
+      `<label>Priority <select name="priority"><option value="" disabled selected>Choose…</option><option>High</option></select></label>`,
+      "",
+    ],
+    [`<label><input type="checkbox" name="again"> Ask again</label>`, "Ask again: off"],
+    [
+      `<label><input type="checkbox" name="agreed" value="yes" checked> I agree</label>`,
+      "I agree: on",
+    ],
+    [`<label>Size <output></output> ${range('name="size"')}</label>`, "size: 4"],
+    [
+      `<label for="weight">Weight <output for="weight"></output> ${range('id="weight" name="weight"')}</label>`,
+      "Weight: 4",
+    ],
+    [
+      `<label>City <input name="city" list="cities" value="Rome"><datalist id="cities"><option>Paris</option><option>Oslo</option></datalist></label>`,
+      "City: Rome",
+    ],
+    [
+      `<label>From <input name="from" value="May"> to <input name="to" value="June"></label>`,
+      "from: May · to: June",
+    ],
+    [
+      `<label for="note">Note</label><textarea id="note" name="note">Slow</textarea>`,
+      "Note: Slow",
+    ],
+    [`<textarea aria-label="Empty" name="empty"></textarea>`, ""],
+  ];
+  const served = await openDoc(
+    serve,
+    page,
+    "Marks",
+    `<lf-playground id="marks" label="How good is it?"><form>
+${parts.map(([html]) => `<div>${html}</div>`).join("\n")}<button>Send</button></form></lf-playground>
+<lf-playground id="one" label="Is it ready?"><form>${mark("ready")}<button>Send it</button></form></lf-playground>
+<lf-playground id="laid" label="Shall we?" controls="top"><form>
+<fieldset><label><input type="checkbox" name="agreed" value="yes" checked> I agree</label></fieldset>
+<footer><button>Send that</button></footer></form></lf-playground>`,
+  );
+  const sent = async (id: string) => {
+    await sending(page, id, () => page.locator(`#${id} button`).click());
+    return (await lastAction(served)).summary?.split(" · ");
+  };
+  expect(await sent("marks")).toEqual(
+    parts.flatMap(([, says]) => (says ? says.split(" · ") : [])),
+  );
+  expect(await sent("one")).toEqual(["Fail"]);
+  expect(await sent("laid")).toEqual(["I agree: on"]);
+});
 
 test(
   "a form held back goes to the first setting without an answer, opens the fold or tab it is in, and says so",
@@ -6031,6 +6139,30 @@ test("a second press of the ⓘ that kept a picture closes it", async ({
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(shown).toHaveCount(0);
+});
+
+test("an ⓘ held down keeps its picture and words, whichever ⓘ was pressed before", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
+  await openPage(page, served.url);
+  const shown = page.locator(SHOWN);
+  const words = wordsOf(page.locator("#look fieldset").first());
+  const loud = infoOf(page, "loud");
+  await loud.click();
+  await expect(shown).toBeVisible();
+  await loud.click();
+  await expect(shown).toHaveCount(0);
+  await infoOf(page, "plain").hover();
+  await expect(shown).toBeVisible();
+  const said = await words.textContent();
+  await page.mouse.down();
+  await rendered(page);
+  await expect(shown).toBeVisible();
+  await expect(words).toHaveText(said!);
+  await page.mouse.up();
+  await expect(shown).toBeVisible();
 });
 
 test("an option's long words wrap under a setting in a bar, rather than widen it", async ({

@@ -496,8 +496,10 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
 // frame back. `aim` reads how far the box has still to go to its destination, on each
 // frame, so the glide lands there whatever moves the box or the page meanwhile: scroll
 // anchoring, when content above draws at another height, or Firefox putting the page
-// back where a stop found it some frames after the stop. Without one, the glide holds
-// the distance still to go. A new goal for a glide under way keeps its aim, as much
+// back where a stop found it some frames after the stop. Each frame goes a share of the
+// way from where the box stands, so where the key's own work brings the destination
+// nearer than planned, the page never moves away from it first. Without `aim`, the glide
+// holds the distance still to go. A new goal for a glide under way keeps its aim, as much
 // further on as the new goal is.
 const GLIDE_MS = 150;
 const FRAME_MS = 1000 / 30;
@@ -506,9 +508,8 @@ export function glideTo(
   top: number,
   aim = sequences.get(box)?.glide?.aim,
 ) {
-  const distance = top - box.scrollTop;
-  const further = distance - (aim?.() ?? 0);
-  let held = distance;
+  let held = top - box.scrollTop;
+  const further = held - (aim?.() ?? 0);
   const ahead = () => {
     const still = aim?.() ?? null;
     return still === null ? held : still + further;
@@ -523,10 +524,12 @@ export function glideTo(
   let last: number | undefined;
   const ease = (now: number) => {
     if (sequence.glide !== glide) return;
+    const was = left;
     left = Math.max(0, left - Math.min(now - (last ?? now), FRAME_MS));
     last = now;
-    const rest = Math.trunc(distance * (left / GLIDE_MS) ** 3);
-    const goal = box.scrollTop + ahead();
+    const still = ahead();
+    const rest = Math.trunc(still * (left / was) ** 3);
+    const goal = box.scrollTop + still;
     const to = { top: goal - rest };
     if (scrollMoves(box, to)) {
       box.scrollTo({ ...to, behavior: "instant" });

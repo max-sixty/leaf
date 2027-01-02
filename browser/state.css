@@ -137,12 +137,16 @@
     .lf-scroll {
       min-inline-size: auto !important;
     }
-    /* What holds it grows with it, or the words after would print over its own. */
     [data-lf-scrolls]:not([data-lf-scrolls="across"]),
-    [data-lf-opens-on-paper]:not(.lf-scroll, [data-lf-scroll], [data-lf-scrolls]),
-    :has([data-lf-opens-on-paper]) {
+    [data-lf-opens-on-paper]:not(.lf-scroll, [data-lf-scroll], [data-lf-scrolls]) {
       block-size: auto !important;
+      min-block-size: max-content !important;
       max-block-size: none !important;
+    }
+    /* What holds it grows with it, or the words after would print over its own, and keeps
+       a height the author gave it for what its contents don't fill. */
+    :has([data-lf-opens-on-paper]) {
+      min-block-size: max-content !important;
     }
     @supports (zoom: attr(data-lf-scale-on-paper type(<number>))) {
       /* A browser shrinks the page for what overflows as it first lays out the sheet, so

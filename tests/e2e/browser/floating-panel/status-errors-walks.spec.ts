@@ -717,82 +717,110 @@ test("releasing pointer on a pip whose slot shifted never opens its replacement"
   await expect(page.locator("#g2")).toBeFocused();
 });
 
-test("a finished stop's pip drops out from where it stood as the walk goes on", async ({
+// The strip as the user sees it: where each pip stands, how wide it is, and how long the
+// strip is, with its motions placed at `progress` of their way.
+const stripAt = (strip: Locator, progress?: number) =>
+  strip.evaluate((at, along) => {
+    for (const motion of at.getAnimations({ subtree: true })) {
+      motion.pause();
+      if (along !== undefined)
+        motion.currentTime = along * Number(motion.effect!.getTiming().duration);
+    }
+    const start = at.getBoundingClientRect().left;
+    return [...at.querySelectorAll(".lf-stop")]
+      .map((stop) => stop.getBoundingClientRect())
+      .flatMap(({ left, width }) => [left - start, width])
+      .concat(at.getBoundingClientRect().width)
+      .map(Math.round);
+  }, progress);
+
+for (const { name, count, at, next } of [
+  { name: "the next stop", count: 4, at: 2, next: "Thread 2 of 3" },
+  { name: "the first stop, from the last", count: 3, at: 3, next: "Thread 1 of 2" },
+  { name: "a stop of a strip that spreads", count: 12, at: 5, next: "Thread 5 of 11" },
+  { name: "the end of the walk", count: 1, at: 1, next: null },
+])
+  test(
+    `a finished stop's pip drops out as the rest slide into its place, going on to ${name}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const ids = Array.from({ length: count }, (_, i) => `p${i + 1}`);
+      const served = await serve(
+        leafPage(
+          "Finishing stops",
+          ids.map((id) => `<p id="${id}">Passage ${id}.</p>`).join(""),
+          { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+        ),
+      );
+      for (const id of ids)
+        await appendComment(served, `About ${id}?`, { anchor: { element: id } });
+      await floating(page, served.url);
+      const strip = inField(page, ".lf-stops");
+      await fromBody(page, "t");
+      for (let i = 1; i < at; i++) await pressKeys(page, "t");
+      await expectPips(strip, `Thread ${at} of ${count}`);
+      const before = await stripAt(strip);
+
+      await sending(page, "the resolve", () => pressKeys(page, "r"));
+      await expect(strip.locator(".lf-stop-left")).toHaveCount(1);
+      if (next) await expectPips(strip, next);
+      // Every pip and the strip's end set out from where they stood.
+      expect(await stripAt(strip, 0)).toEqual(before);
+      // They arrive where they rest, so nothing moves as the motion ends.
+      const pips = strip.locator(".lf-stop-press > .lf-stop");
+      const arrived = await stripAt(strip, 1);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(pips).toHaveCount(count - 1);
+      expect(await stripAt(strip)).toEqual(arrived);
+    },
+  );
+
+test(
+  "a step taken while a finished stop's pip drops out goes on from where the strip stands",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const ids = ["one", "two", "three", "four"];
+    const served = await serve(
+      leafPage(
+        "Finishing stops",
+        ids.map((id) => `<p id="${id}">Passage ${id}.</p>`).join(""),
+        { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+      ),
+    );
+    for (const id of ids)
+      await appendComment(served, `About ${id}?`, { anchor: { element: id } });
+    await floating(page, served.url);
+    const strip = inField(page, ".lf-stops");
+    await fromBody(page, "t");
+    await sending(page, "the resolve", () => pressKeys(page, "r"));
+    await expectPips(strip, "Thread 1 of 3");
+    const under = await stripAt(strip, 0.1);
+    await pressKeys(page, "t");
+    await expectPips(strip, "Thread 2 of 3");
+    expect(await stripAt(strip)).toEqual(under);
+  },
+);
+
+test("a finished stop's pip is gone once it has dropped, and at once under reduced motion", async ({
   page,
   serve,
 }) => {
   const served = await serve(
-    leafPage(
-      "Finishing stops",
-      ["one", "two", "three", "four"]
-        .map((id) => `<p id="${id}">Passage ${id}.</p>`)
-        .join(""),
-    ),
+    leafPage("Finishing stops", '<p id="one">One.</p><p id="two">Two.</p>'),
   );
-  for (const id of ["one", "two", "three", "four"])
+  for (const id of ["one", "two"])
     await appendComment(served, `About ${id}?`, { anchor: { element: id } });
   await floating(page, served.url);
   const strip = inField(page, ".lf-stops");
-  const card = page.locator(".lf-margin-preview");
-  // Each draw of the strip as the user's stop is resolved: its length, its pips, `x` for
-  // one dropping out, and where that one starts from the strip's own start.
-  const resolving = async () => {
-    const seen = page.evaluate(
-      () =>
-        new Promise<{ length: number; pips: string; from: number }[]>((done) => {
-          const all: { length: number; pips: string; from: number }[] = [];
-          const read = () => {
-            const at = document.querySelector(".lf-fp-field .lf-stops")!;
-            const box = at.getBoundingClientRect();
-            const stops = [...at.querySelectorAll(".lf-stop")];
-            const mark = (stop: Element) =>
-              stop.closest(".lf-stop-left")
-                ? "x"
-                : stop.hasAttribute("data-lf-current")
-                  ? "[]"
-                  : "-";
-            const pips = stops.map(mark).join("");
-            const own = stops.find((stop) => mark(stop) === (all[0] ? "x" : "[]"));
-            all.push({
-              length: Math.round(box.width),
-              pips,
-              from: Math.round((own?.getBoundingClientRect().left ?? 0) - box.left),
-            });
-            if (all.some((one) => one.pips.includes("x")) && !pips.includes("x"))
-              done(all);
-            else requestAnimationFrame(read);
-          };
-          read();
-        }),
-    );
-    await sending(page, "the resolve", () => pressKeys(page, "r"));
-    const draws = await seen;
-    const dropping = draws.filter(({ pips }) => pips.includes("x"));
-    expect(dropping[0]!.from).toBe(draws[0]!.from);
-    // The strip closes up at once and holds its length while the pip drops out.
-    expect(new Set(dropping.map(({ length }) => length))).toEqual(
-      new Set([draws.at(-1)!.length]),
-    );
-    return [...new Set(draws.map(({ pips }) => pips))];
-  };
   await fromBody(page, "t");
-  await pressKeys(page, "t");
-  await expectPips(strip, "Thread 2 of 4");
-  expect(await resolving()).toEqual(["-[]--", "-x[]-", "-[]-"]);
-  await expectPips(strip, "Thread 2 of 3");
-  await expect(card).toContainText("About three?");
-  await expectPanelSays(page, "Resolved “About two?”");
-
-  // From the last stop the walk comes round to the first.
-  await pressKeys(page, "t");
-  await expectPips(strip, "Thread 3 of 3");
-  expect(await resolving()).toEqual(["--[]", "[]-x", "[]-"]);
-  await expect(card).toContainText("About one?");
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await sending(page, "the still resolve", () => pressKeys(page, "r"));
+  await sending(page, "the resolve", () => pressKeys(page, "r"));
   await expectPips(strip, "Thread 1 of 1");
   await expect(strip.locator(".lf-stop-left")).toHaveCount(0);
+  await expect(page.locator(".lf-margin-preview")).toContainText("About two?");
+  await expectPanelSays(page, "Resolved “About one?”");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await sending(page, "the still resolve", () => pressKeys(page, "r"));
+  await expect(strip).toHaveCount(0);
 });
 
 test("the folded icon's status keeps its words while shown and reads the current ones next time", async ({

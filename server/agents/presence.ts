@@ -61,7 +61,7 @@ import {
   pageUnreadable,
   RevisionCache,
 } from "../source/revisions";
-import { canonicalPath, isAbsentError } from "../storage/files";
+import { canonicalPath, initialized, isAbsentError } from "../storage/files";
 import { pageKeyOfCanonical, StateHome, sha256Hex } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -402,6 +402,11 @@ export interface PresenceService {
     ReadonlyArray<Readonly<Record<string, unknown>>>,
     PlatformError.PlatformError
   >;
+  /**
+   * Every page the state home knows: those in its own `pages/` and those a session claimed,
+   * whether or not a server runs for them, and any other page whose server is up.
+   */
+  readonly knownPages: Effect.Effect<Set<string>>;
   /** Single-file lookup for one neighbor listing by `page_key` (O(1)). */
   readonly otherPage: (
     ownPageDir: string,
@@ -863,6 +868,35 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return results;
       }, provide);
 
+      const knownPages: PresenceService["knownPages"] = Effect.gen(function* () {
+        const none = Effect.orElseSucceed((): ReadonlyArray<string> => []);
+        // `pages/` can hold a stray file, or a folder that isn't a page.
+        const own = yield* fs.readDirectory(home.pagesDir).pipe(
+          Effect.map((names) =>
+            names.map((name) => pathService.join(home.pagesDir, name)),
+          ),
+          none,
+          Effect.flatMap(
+            Effect.filter((page) =>
+              initialized(page).pipe(Effect.orElseSucceed(() => false)),
+            ),
+          ),
+        );
+        const claimed = yield* claims.list().pipe(
+          Effect.map((found) => found.map(({ claim }) => claim.page)),
+          none,
+        );
+        const up = yield* neighborCandidates.pipe(
+          Effect.map((candidates) => candidates.map(({ page }) => page)),
+          none,
+        );
+        return new Set(
+          yield* Effect.forEach([...own, ...claimed, ...up], (page) =>
+            canonicalPath(page).pipe(Effect.orElseSucceed(() => page)),
+          ),
+        );
+      }).pipe(provide);
+
       const otherPage: PresenceService["otherPage"] = Effect.fn("Presence.otherPage")(
         function* (ownPageDir, pageKey) {
           if (
@@ -904,6 +938,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         neighborCandidates,
         livePages,
         otherPages,
+        knownPages,
         otherPage,
       });
     }),

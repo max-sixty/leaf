@@ -151,8 +151,8 @@ serve the new one with the same lifetime, and close and stop the old one.
 
 ## Taking up a page from another session
 
-1. Run `leaf page list` to find the page. It leaves out a page its session closed, whose
-   directory is still there.
+1. Run `leaf page list` to find the page. It leaves out a page in a project's `.leaf` that
+   its session closed.
 2. Run `leaf server start <page>`, which serves the page and claims it. If another live
    session holds it, that is refused: once the user asks for the page here, take it over
    with `leaf page claim <page>`.

@@ -818,6 +818,7 @@ describe("logs usage", () => {
     for (const page of [kept, other, preview]) {
       mkdirSync(page, { recursive: true });
       writeFileSync(`${page}/index.html`, "<lf-options></lf-options>");
+      writeFileSync(`${page}/events.jsonl`, "");
     }
     mkdirSync(path.join(stateHome, "leaf/claims"), { recursive: true });
     writeFileSync(
@@ -929,6 +930,7 @@ describe("logs turn-end-budget", () => {
     const pageB = path.join(stateHome, "leaf/pages/page-b");
     mkdirSync(pageA, { recursive: true });
     mkdirSync(pageB, { recursive: true });
+    writeFileSync(path.join(pageB, "events.jsonl"), "");
 
     const leafBin = path.join(REPO_ROOT, "bin/leaf");
     const init = spawnSync(leafBin, ["page", "init", pageA], {

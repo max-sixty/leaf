@@ -11,7 +11,7 @@ import { Command, Flag } from "effect/cli";
 import * as parse5 from "parse5";
 import { LiveAgentsLayer } from "../../../../server/agents/live-layer.ts";
 import { subcommandLoaders } from "../../../../server/commands/loaders.ts";
-import { knownPages } from "../../../../server/pages/hosting.ts";
+import { Presence } from "../../../../server/agents/presence.ts";
 import { getOrInsert } from "../../../../server/platform/util.ts";
 import {
   type ObservationInstant,
@@ -91,7 +91,8 @@ const firstRun = (rows: ReadonlyArray<ObservationRecord>): string | null =>
 export const surveyedPages = Effect.fn("logs.surveyedPages")(function* () {
   const pageServices = yield* PageServices;
   const pages: Array<string> = [];
-  for (const page of [...(yield* knownPages())].sort()) {
+  const { knownPages } = yield* Presence;
+  for (const page of [...(yield* knownPages)].sort()) {
     const info = yield* statIfExists(page).pipe(Effect.orElseSucceed(() => undefined));
     if (info?.type !== "Directory") continue;
     if (yield* pageServices.isPreview(page).pipe(Effect.orElseSucceed(() => false)))

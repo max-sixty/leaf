@@ -243,9 +243,13 @@ describe("commands/page-list", () => {
               return yield* pageList();
             }),
           );
-          assert.strictEqual(noKeyList.length, 1);
-          assert.strictEqual(noKeyList[0]!.page, fresh);
-          assert.isNull(noKeyList[0]!.url);
+          assert.deepStrictEqual(
+            noKeyList.map(({ page, url }) => [page, url]),
+            [
+              [fresh, null],
+              [persistent, null],
+            ],
+          );
           assert.isFalse(yield* fs.exists(home.accessPath));
 
           yield* ACCESS.write(home.accessPath, { token });
@@ -331,8 +335,8 @@ describe("commands/page-list", () => {
           );
 
           const byPage = new Map(duringLocks.map((entry) => [entry.page, entry]));
-          assert.strictEqual(byPage.size, 2);
-          assert.isFalse(byPage.has(persistent));
+          assert.strictEqual(byPage.size, 3);
+          assert.isNull(byPage.get(persistent)!.url);
           assert.isTrue(yield* fs.exists(pListing));
 
           const fEntry = byPage.get(fresh)!;
@@ -486,6 +490,33 @@ describe("commands/page-list", () => {
           assert.strictEqual(unserved[0]!.session_alive, false);
         }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: stateRoot })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("lists a page its session closed, and nothing else in pages/", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pl-closed-" });
+      yield* Effect.gen(function* () {
+        const { pagesDir } = yield* StateHome;
+        const closed = yield* canonicalPath(pathService.join(pagesDir, "closed"));
+        yield* fs.makeDirectory(closed, { recursive: true });
+        yield* writeFakeRevision(closed, 1, "<title>Done in November</title>");
+        yield* fs.makeDirectory(pathService.join(pagesDir, "not-a-page"));
+        yield* fs.writeFileString(pathService.join(pagesDir, "stray.txt"), "");
+
+        const listed = yield* pageList();
+        assert.deepStrictEqual(
+          listed.map(({ page, title, url, claim_session }) => [
+            page,
+            title,
+            url,
+            claim_session,
+          ]),
+          [[closed, "Done in November", null, null]],
+        );
+      }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

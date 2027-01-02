@@ -74,9 +74,7 @@ export const PageListEntry = Schema.Struct({
 });
 export type PageListEntry = typeof PageListEntry.Type;
 
-/**
- * List this machine's served and claimed pages in title order.
- */
+/** List every page this machine's state home knows (`Presence.knownPages`), in title order. */
 export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.Return<
   ReadonlyArray<PageListEntry>,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
@@ -96,14 +94,9 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   const pageServices = yield* PageServices;
 
   const listings = new Map<string, LivePageListing>();
-  const remainingCandidates = new Set<string>();
   for (const candidate of yield* presence.neighborCandidates) {
     const verified = yield* verifyLiveCandidate(candidate);
-    if (verified !== undefined) {
-      listings.set(candidate.page, verified.listing);
-    } else {
-      remainingCandidates.add(candidate.page);
-    }
+    if (verified !== undefined) listings.set(candidate.page, verified.listing);
   }
 
   const claims = new Map<string, ResolvedClaim>();
@@ -111,9 +104,8 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     claims.set(yield* canonicalPath(resolved.claim.page), resolved);
   }
 
-  const candidatePages = new Set<string>([...claims.keys(), ...remainingCandidates]);
   const unlisted = new Map<string, UnlistedPageStatus>();
-  for (const page of candidatePages) {
+  for (const page of yield* presence.knownPages) {
     if (listings.has(page)) continue;
     const isClaimed = claims.has(page);
     const status = yield* unlistedPageStatus(page).pipe(
@@ -122,7 +114,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     if (status === undefined) continue;
     if (status.listing !== undefined) {
       listings.set(page, status.listing);
-    } else if (status.url !== null || isClaimed) {
+    } else {
       unlisted.set(page, status);
     }
   }
@@ -207,6 +199,6 @@ export const pageListCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("List this machine's pages and who holds each."),
   Command.withDescription(
-    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. A session on an older Leaf can read as not alive while it works.",
+    "Print this machine's pages in `pages`: every one in `~/.local/state/leaf/pages`, and any other that a server is serving or a session has claimed. A page with no `url` and no `claim_session` is closed. A session on an older Leaf can read as not alive while it works.",
   ),
 );

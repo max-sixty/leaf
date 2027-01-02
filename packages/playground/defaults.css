@@ -340,10 +340,9 @@ lf-playground[controls] {
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  /* Where nothing is sent, every form sets the view, and the first is headed for them all. */
+  /* Where nothing is sent, every form sets the view, so there is nothing to tell apart. */
   &:not(:has(> form button:not([type="button"], [type="reset"], [commandfor])))
-    > form
-    ~ form::before {
+    > form::before {
     content: none;
   }
   & > form > fieldset:has(> button[command="--set"]) {

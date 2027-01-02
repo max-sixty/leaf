@@ -1510,9 +1510,7 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
     for (const each of presets.filter(plain)) name(each, "Presets");
     const [first, ...others] = parts.filter((node) => !presets.includes(node));
     const holdsAll = first && !others.length && plain(first);
-    // Where nothing is sent, every form is a view form, and the first is headed for them all.
-    if (sent || form === forms[0])
-      name(holdsAll ? first : form, form === sent ? "Choices" : "View");
+    if (sent) name(holdsAll ? first : form, form === sent ? "Choices" : "View");
   }
   return names;
 }

@@ -126,7 +126,8 @@ describe("agents/warnings", () => {
           assert.deepStrictEqual(heard(placed), []);
           assert.deepStrictEqual(yield* check, []);
 
-          // An answer says nothing of the lines its page gained.
+          // An answer says nothing of the lines its page gained, only of the user's edit,
+          // which no delivery has handed over.
           const asked = yield* user({
             kind: "comment",
             revision: 3,
@@ -144,7 +145,10 @@ describe("agents/warnings", () => {
             "--text",
             "Shipped.",
           );
-          assert.deepStrictEqual(heard(said), []);
+          assert.deepStrictEqual(
+            heard(said).map(([code]) => code),
+            ["changed-meanwhile"],
+          );
         }),
       ),
     { tags: ["integration"] },

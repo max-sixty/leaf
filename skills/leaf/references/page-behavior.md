@@ -78,14 +78,18 @@ Leaf asks this of page code:
 - **Persist user answers through widgets**: send every answer through a widget that
   declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
   calls `RecordAction` (`extending-verbs.md`).
-- **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
-  `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
-  `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
-  and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
-  `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes. In a frame that shows one of the page's own files, Leaf takes only `c`, which
-  comments on the frame. To keep `c` there, call `preventDefault()` from a listener on an
-  element or the frame's `document`, or on its `window` if added before the frame loads.
+- **Coordinate keyboard shortcuts**: put a page's shortcuts on `document` or `window`,
+  without `capture`, where they hear only the keys Leaf leaves unhandled and none typed in
+  Leaf's own comment, draft and search boxes. A listener with `capture` hears every key
+  before Leaf does, so have it skip a key whose target is in
+  `input, textarea, select, [contenteditable]`, which finds Leaf's boxes as well as the
+  page's fields. Leaf listens after page elements, so calling `preventDefault()` on a
+  focused element (or `body`) blocks Leaf's binding. Leaf leaves letters and digits to
+  focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
+  `role="application"`. In a frame that shows one of the page's own files, Leaf takes only
+  `c`, which comments on the frame. To keep `c` there, call `preventDefault()` from a
+  listener on an element or the frame's `document`, or on its `window` if added before the
+  frame loads.
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as

@@ -76,8 +76,10 @@ Leaf hears a key aimed at the page's content on the document, as Effect UI does
 (`keyboard.ts`, `KeyListener`): after the listeners on the focused control and on each
 element around it, `body` among them, the page's included. Any key whose default is
 already prevented by then stays with the handler that prevented it. A key Leaf takes
-stops there, so a page's listeners on the document and the window, which stand after
-Leaf's, hear only the keys Leaf leaves.
+stops there, so a page's listeners in bubble on the document and the window, which stand
+after Leaf's, hear only the keys Leaf leaves. One in capture hears every key first, those
+typed in Leaf's fields included, and passes over a typed one only if it checks whether its
+target is editable, as Leaf's fields say they are (`annotations/composing/text-field.ts`).
 
 Leaf's keys work the same on every page, so a key on one of Leaf's own surfaces is
 Leaf's before any listener of the page's outside it but one in capture. Such keys, and a

@@ -216,7 +216,6 @@
 import { scrollAxes } from "../../dom/element-axes.js";
 import { visualOwner } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
-import { closedOver, drawnWhenNear } from "../../shared/shadow-tree.js";
 import {
   carried,
   layoutWindow,
@@ -364,19 +363,15 @@ export const drawingOf = (about: Element) =>
 
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
-// isn't drawn and won't be just by the window nearing it (`drawnWhenNear`). A part of a
-// drawing is a row of the drawing (`side-drawing`), whose `column` is the part's left
-// edge. What stands in a table's cell is cleared as its whole row (`side-table`). A
-// surface making its room reads this alone (`makeRoom`).
+// isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
+// `column` is the part's left edge. What stands in a table's cell is cleared as its
+// whole row (`side-table`). A surface making its room reads this alone
+// (`makeRoom`).
 export function attachmentClearance(
   target: Element,
   point: Element | null = null,
 ): (Clearance & { column: number | null }) | null {
-  if (
-    !visibleTargetParts(target).length &&
-    (closedOver(target) || !drawnWhenNear(target))
-  )
-    return null;
+  if (!visibleTargetParts(target).length) return null;
   const about = point ?? target;
   const drawing = drawingOf(about);
   const cell = drawing === about ? about.closest("td, th") : null;

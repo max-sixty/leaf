@@ -2086,7 +2086,7 @@ export const Playground = Html.component({
       const { props, model } = $;
       if (!props.state?.choose?.available) return $;
       const { submits } = partsOf(props);
-      const { sender, matchesSubmitted } = submissionState(props, model);
+      const { sent, sender, matchesSubmitted } = submissionState(props, model);
       // Enter in a field sends the answer the user gave again.
       const button = (entered && sender) || submits[at]!;
       if (matchesSubmitted && button === sender) return $;
@@ -2104,7 +2104,10 @@ export const Playground = Html.component({
           detail: {
             values: { ...values, ...(name && { [name]: value }) },
             changed: model.fields.flatMap(({ name, start }) =>
-              name in values && !same(values[name], start) ? [name] : [],
+              name in values &&
+              !same(values[name], sent && name in sent ? sent[name] : start)
+                ? [name]
+                : [],
             ),
             ...(Object.keys(says).length && { says }),
           },

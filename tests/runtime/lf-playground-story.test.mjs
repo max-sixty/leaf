@@ -871,7 +871,7 @@ test("label-less explorer says and preset flushing", () => {
   });
 });
 
-test("a choice names the fields that differ from the page and handles retired, added, and removed fields", () => {
+test("a choice names the fields that differ from the last one sent, or from the page, and handles retired, added, and removed fields", () => {
   const menuStart = { soup: true, squid: true, tart: false, cheese: null, covers: "" };
   const menuRead = (set = {}, start = menuStart) =>
     read(set, {
@@ -906,17 +906,18 @@ test("a choice names the fields that differ from the page and handles retired, a
       s.send(press(0));
       record(s);
       const withTart = record(s).detail;
-      assert.deepEqual(withTart.changed, ["soup", "tart"]);
+      // The soup was sent last time and stands as it was.
+      assert.deepEqual(withTart.changed, ["tart"]);
       log(s, { tune: { soup: false, tart: true }, choose: withTart.values });
 
-      // Preset restores soup=true (back to start), leaving only tart in changed.
+      // A preset puts the soup back, which differs from what was last sent.
       s.send(Message.PressedPreset({ query: "soup=true" }));
       s.send(menuRead({ tart: true }));
       pause(s);
       record(s);
       s.send(press(0));
       const onlyTart = record(s).detail;
-      assert.deepEqual(onlyTart.changed, ["tart"]);
+      assert.deepEqual(onlyTart.changed, ["soup"]);
       log(s, { tune: { tart: true }, choose: onlyTart.values });
 
       // Revision adopts tart=true as page start -> only newly picked cheese is changed.

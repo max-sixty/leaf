@@ -283,11 +283,12 @@ describe("platform/launcher (bin/leaf)", () => {
       for (const [command, launches] of [
         // What a harness runs at an event, holding the turn while it does.
         ["hook --harness claude-code --if-claimed", false],
-        ["hook --harness claude-code", false],
         ["hook --harness codex", false],
         ["hook --harness antigravity --if-claimed", false],
         ["hook --harness claude-code --if-claimed --watch", false],
-        // What holds up nothing, and what the agent asked for.
+        // What holds up nothing, and what the agent asked for: Claude Code's hook before a
+        // `leaf` command, which starts the bridge a sandboxed first command needs.
+        ["hook --harness claude-code", true],
         ["hook --harness claude-code --if-claimed --pages", true],
         ["page check demo", true],
       ] as const) {

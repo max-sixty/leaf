@@ -1076,7 +1076,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
         yield* cc.emit("turn.start");
         yield* cc.emit("turn.complete", { reason: "answer" });
         yield* cc.settle();
-        expect(yield* readLaunches(dir)).toHaveLength(failure === "missing" ? 0 : 2);
+        expect(yield* readLaunches(dir)).toHaveLength(failure === "missing" ? 0 : 3);
         expect(yield* readLaunches(dir, true)).toEqual([]);
         yield* expectEmpty(cc.steps);
 

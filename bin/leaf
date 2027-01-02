@@ -121,6 +121,7 @@ if [ -n "${SANDBOX_RUNTIME:-}" ]; then
 fi
 case "$*" in
 "hook "*" --pages" | session-end) ;;
+"hook --harness claude-code") ;; # The agent is about to run `leaf`, perhaps for the first time.
 "hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
 esac
 run_bun "$@"

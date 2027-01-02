@@ -453,7 +453,7 @@ export const ThreadCardView = Html.component({
                   actionPress(
                     h,
                     "symbol",
-                    "lf-margin-preview-expand lf-thread-move",
+                    "lf-margin-preview-expand",
                     undefined,
                     {
                       action: "open-in-panel",

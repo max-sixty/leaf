@@ -572,6 +572,59 @@ test(
   },
 );
 
+test(
+  "a question being answered stays beside its reply as the phone is turned and turned back",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const root = await appendComment(served, "We measured this on Sunday. ".repeat(3), {
+      anchor: { element: "p5", quote: "Paragraph 5." },
+    });
+    await appendAgentReply(served, root, "Was that before the move, or after it?");
+    const page = await openPhone(browser, served.url);
+    const about = page.locator("#p5");
+    await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 170));
+    await rendered(page);
+    await page.touchscreen.tap(60, 182);
+    await threadOpens(page, root);
+    await page.locator(REPLY).tap();
+    await cover(page, KEYBOARD);
+    await page.keyboard.type("Before");
+    const question = panelThread(page, root).locator(".lf-msg-text").last();
+    for (const [width, height, keyboard] of [
+      [HEIGHT, 390, 190],
+      [390, HEIGHT, KEYBOARD],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await cover(page, keyboard);
+      const asked = (await question.boundingBox())!;
+      const { close, field } = await standing(about);
+      expect(asked.y + asked.height).toBeGreaterThan(close.bottom);
+      expect(asked.y + asked.height).toBeLessThanOrEqual(field.top + 1);
+    }
+
+    // Read from its start sideways, it stays there through a turn in which it fits whole.
+    const sideways = { width: HEIGHT, height: 390 };
+    await cover(page, 0);
+    await page.setViewportSize(sideways);
+    await rendered(page);
+    await page.getByRole("button", { name: "Go to the first message" }).tap();
+    await scrollSettled(page, ".lf-fp-view");
+    const view = page.locator('.lf-fp-view[data-lf-route="thread"]');
+    await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBe(0);
+    for (const viewport of [{ width: 390, height: HEIGHT }, sideways]) {
+      await page.setViewportSize(viewport);
+      await rendered(page);
+    }
+    const [top, beyond] = await view.evaluate((node) => [
+      node.scrollTop,
+      node.scrollHeight - node.clientHeight,
+    ]);
+    expect(beyond).toBeGreaterThan(0);
+    expect(top).toBe(0);
+  },
+);
+
 test("a message corrected on a phone stays in sight as it is saved", async ({
   browser,
   serve,

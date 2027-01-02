@@ -139,7 +139,7 @@
   }
 
   // `DRAWING_EMBEDDED` (exporting.ts), or an object URL.
-  const EMBEDDED_URL = /(?:blob:|https:\/\/leaf\.invalid\/embedded\/)[^\s"'()<>,#]+/g;
+  const EMBEDDED_URL = /(?:blob:|http:\/\/leaf\.localhost\/embedded\/)[^\s"'()<>,#]+/g;
   const STATE = /:state\(\s*([\w-]+)\s*\)/g;
   /** @param {string} css */
   const withoutScript = (css) =>

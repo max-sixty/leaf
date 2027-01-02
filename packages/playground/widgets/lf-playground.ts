@@ -73,7 +73,12 @@ import type { LfPlayground } from "../registry.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "/runtime/lib/frame-pass.js";
 import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
@@ -1299,6 +1304,12 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
+        // The form is as tall as its buttons and a setting, so what it measures resizes it.
+        let frame = 0;
+        const observer = sizeObserver(() => {
+          cancelRender(frame);
+          frame = nextRender(measure);
+        });
         // A setting that shortens the page would bring its end, and the form with it, up
         // from under the finger.
         const listening = new AbortController();
@@ -1312,11 +1323,11 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         // settings, which would take back the one being set.
         for (const type of ["pointerdown", "keydown"])
           deck.addEventListener(type, stay, { capture: true, signal });
-        const observer = sizeObserver(measure);
         observer.observe(deck);
         if (foot) observer.observe(foot);
         return () => {
           observer.disconnect();
+          cancelRender(frame);
           listening.abort();
         };
       }),

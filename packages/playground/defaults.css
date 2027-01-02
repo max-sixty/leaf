@@ -999,9 +999,9 @@ lf-playground[controls="rail"] {
 
 /* Too narrow for the two side by side, as on a phone, the preview stands first and the
  * settings hold the window's foot, so a finger on one never covers what it changes. They
- * take three eighths of it, or more under a tall strip of buttons, to leave the heading and
- * a setting in view over it. Leaf's own button stands in that strip (`lf-icon`), so they
- * keep no room under it for the row Leaf's panel rests in. */
+ * are as tall as their buttons and the one setting a flick brings over them, so the preview
+ * has the rest. Leaf's own button stands among the buttons (`lf-icon`), so no room is kept
+ * under them for the row Leaf's panel rests in. */
 @media screen and (height >= 30rem) {
   @container (width < 44rem) {
     lf-playground[controls] {
@@ -1024,12 +1024,27 @@ lf-playground[controls="rail"] {
         order: 1;
         margin-block-start: auto;
         inset-block: auto 0;
-        --lf-playground-least: calc(
-          var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot) + 7.25rem
+        /* A name and two rows of options, with the room round them. */
+        max-block-size: calc(
+          var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot) +
+            var(--lf-playground-name) + 2 * var(--lf-playground-control) +
+            var(--lf-sp-5) + var(--lf-sp-2)
         );
-        max-block-size: max(37.5dvh, var(--lf-playground-least));
+        scroll-snap-type: y proximity;
+
+        /* Keys bring a setting just clear of the buttons, and a snap would take it back. */
+        &:has(:focus-visible) {
+          scroll-snap-type: none;
+        }
+        /* Buttons among the settings scroll with them, so those take more. */
+        &:not(:has(> footer)) {
+          max-block-size: 50dvh;
+        }
         /* The buttons stand over its lower edge too. */
-        scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
+        scroll-padding-block: var(--lf-sp-2)
+          calc(
+            var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot) + 1.25rem
+          );
         /* A fade at its edge would show the preview under it. */
         mask-image: none;
         border: 0;
@@ -1039,6 +1054,11 @@ lf-playground[controls="rail"] {
           0 0 0 1px var(--lf-rule),
           var(--lf-raise-2);
 
+        & > :is(fieldset, label),
+        & > fieldset > :is(fieldset, label) {
+          scroll-snap-align: start;
+          scroll-snap-stop: always;
+        }
         /* At the end of the buttons, or over the settings where they have no footer. */
         & lf-icon[data-lf-gen] {
           display: inline-flex;
@@ -1073,15 +1093,13 @@ lf-playground[controls="rail"] {
         --lf-holds-height: 1;
       }
     }
-    /* While a setting is typed in, they stand on the keyboard, no taller than that setting
-     * and the buttons, so the preview shows over them. */
+    /* While a setting is typed in, they stand on the keyboard, and the preview shows over
+     * them. */
     @container style(--lf-keyboard) {
       lf-playground[controls] > form:first-of-type:has(:read-write:focus) {
         --lf-playground-after: none;
         --lf-playground-foot: 0px;
         inset-block-end: var(--lf-keyboard);
-        max-block-size: var(--lf-playground-least);
-        scroll-padding-block-end: calc(var(--lf-playground-foot-height, 0px) + 1.25rem);
       }
     }
   }

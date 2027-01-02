@@ -423,7 +423,7 @@ replaces the dummy with the real `OPENAI_API_KEY` secret, which never enters the
 container. A Codex release that sends one of the fields the handler refuses fails the
 deploy's agent journey.
 
-The site runs at most 1,000 containers at once, and at most 300 of them for one source
+The site runs at most 1,000 containers at once, and at most 100 of them for one source
 address or IPv6 /64 (`ContainerSlots` in `worker/src/index.ts`). Over either, focusing a
 text box starts nothing early, a comment, a choice or a live sample is refused in the
 words of the `rate_limited` answer, and a visitor's own page that needs a container says

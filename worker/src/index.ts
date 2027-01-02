@@ -174,7 +174,7 @@ const CONTAINER_IDLE_MS = 10 * 60 * 1000;
 // (`ContainerSlots`). Each person behind an office's or a class's one address takes one
 // to comment or to read a page with a live sample.
 const SITE_CONTAINERS = 1000;
-const SOURCE_CONTAINERS = 300;
+const SOURCE_CONTAINERS = 100;
 // How often a container in use renews its slot among them, which lasts until the
 // container would stop, and this much longer.
 const SLOT_RENEWED_MS = 60 * 1000;

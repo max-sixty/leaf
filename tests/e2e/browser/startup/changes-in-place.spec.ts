@@ -880,6 +880,10 @@ test("values set while the user was away are changes, with what each was", async
     const card = page.locator("#lf-change-card");
     await expect(card.locator("del")).toHaveText("11");
     await expect(card.locator("ins")).toHaveText("14");
+    expect(
+      await card.evaluate((box) => box.scrollWidth <= box.clientWidth),
+      "the card holds its words",
+    ).toBe(true);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");

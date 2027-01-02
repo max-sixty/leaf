@@ -61,7 +61,7 @@ import {
   pageUnreadable,
   RevisionCache,
 } from "../source/revisions";
-import { canonicalPath, fileStamp, isAbsentError } from "../storage/files";
+import { canonicalPath, isAbsentError } from "../storage/files";
 import { pageKeyOfCanonical, StateHome, sha256Hex } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -510,7 +510,7 @@ export const verifyLiveCandidate = Effect.fn("presence.verifyLiveCandidate")(fun
 class PresenceCacheKey extends Data.Class<{
   readonly pageDir: string;
   readonly filesStamp: string;
-  readonly leaseStamp: string | null;
+  readonly leaseStamp: string;
   readonly resolved: ResolvedClaim | null;
 }> {
   [Equal.symbol](that: Equal.Equal): boolean {
@@ -546,6 +546,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
   > = Layer.effect(
     Presence,
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
@@ -771,12 +772,22 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return false;
       }, provide);
 
-      const leaseStampFor = (pageDir: string, resolved: ResolvedClaim | null) =>
-        fileStamp(
-          resolved !== null && isSessionLive(resolved.session)
-            ? home.sessionLeasePath(resolved.claim.id, "wait")
-            : pathService.join(pageDir, WAITER_LOCK),
-        ).pipe(provide);
+      const leaseStampFor = (
+        pageDir: string,
+        resolved: ResolvedClaim | null,
+      ): Effect.Effect<string> =>
+        Effect.gen(function* () {
+          const leasePath =
+            resolved !== null && isSessionLive(resolved.session)
+              ? home.sessionLeasePath(resolved.claim.id, "wait")
+              : pathService.join(pageDir, WAITER_LOCK);
+          const info = yield* fs
+            .stat(leasePath)
+            .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+          if (info === undefined) return "none";
+          const mtime = Option.getOrUndefined(info.mtime)?.getTime() ?? 0;
+          return `${String(info.size)}:${String(mtime)}`;
+        }).pipe(Effect.orElseSucceed(() => ""));
 
       const presenceCache = yield* Cache.makeWith(
         (key: PresenceCacheKey) =>

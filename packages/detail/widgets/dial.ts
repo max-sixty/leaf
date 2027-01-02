@@ -992,11 +992,7 @@ const Dial = Html.component({
     },
     // Once the sheets hang, the next depth's hang at once.
     Pointed: ($, { depth }) =>
-      depth === $.model.preview
-        ? $
-        : $.model.preview
-          ? $.evolve(hang(depth)).run(Command.interrupt(Hang))
-          : $.run(Hang.make({ depth })),
+      $.model.preview ? $.evolve({ preview: depth }) : $.run(Hang.make({ depth })),
     PointedAtOnce: ($, { depth }) => $.evolve(hang(depth)).run(Command.interrupt(Hang)),
     Hung: ($, { depth }) => $.evolve(hang(depth)),
     PointedAway: ($) => $.evolve({ preview: null }).run(Command.interrupt(Hang)),

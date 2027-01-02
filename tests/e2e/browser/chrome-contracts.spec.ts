@@ -2252,7 +2252,8 @@ test(
         "Costs",
         `<h1>Costs</h1><div style="height: 1000px"></div>
 <table><tbody><tr id="row"><td><strong>Clay</strong><br><small>Two bags, fetched from the
-yard on the way to the studio on Monday</small></td><td>£42</td></tr></tbody></table>
+yard on the way to the studio on Monday</small></td><td>£42</td></tr>
+<tr id="tall"><td>${firing.repeat(12)}</td><td style="vertical-align: bottom"><strong>£42</strong></td></tr></tbody></table>
 <p id="paragraph"><strong>Glaze</strong> is next. ${firing.repeat(2)}</p>
 <p id="long"><strong>Wood</strong> is last. ${firing.repeat(30)}</p>
 <div style="height: 3000px"></div>`,
@@ -2269,6 +2270,7 @@ yard on the way to the studio on Monday</small></td><td>£42</td></tr></tbody></
       ["paragraph", 200, "still"],
       ["long", 600, "high"],
       ["long", 200, "still"],
+      ["tall", 320, "still"],
     ] as const)
       await test.step(`${id} at ${top}`, async () => {
         const around = page.locator(`#${id}`);

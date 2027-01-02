@@ -426,10 +426,10 @@ export function commentAttachment({
   const held = !first || passage?.whole;
   // A window too narrow for cards has no margin and turns the box into no card there, so
   // the box stands over or under the selected words' own lines, over the rest of their
-  // paragraph, rather than past it over whatever comes next. In a table it stands clear
-  // of their row, as in any window (`side-table`).
+  // paragraph or table row, rather than past it over whatever comes next. One side of a
+  // line always has room there, as neither side of a tall row may.
   const lines =
-    first && passage?.box && !windowHoldsCard() && !near.element.matches("tr")
+    first && passage?.box && !windowHoldsCard()
       ? new DOMRect(extent.left, passage.box.top, extent.width, passage.box.height)
       : null;
   return {

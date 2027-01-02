@@ -156,12 +156,12 @@ export const claimReleaseClick = () => {
 // platform judges its own light dismissal (a popover's), so a drag that starts outside
 // and ends inside, or inside and ends outside, leaves the surface open, a touch scroll
 // the browser cancels puts nothing away, and a finger and a mouse are one route. A
-// finger that stops a flick's scroll puts nothing away either, though the browser ends
-// its press as it ends a tap's. A secondary press, which opens a context menu on one
-// platform before its release and after it on another, puts nothing away. The surface
-// goes as the press completes, after the press's own handlers have read the scene it
-// began in, and before its click, which may open what replaces it; `dismiss(path,
-// from)` hears both ends' paths. Safari
+// finger that stops a flick's scroll puts nothing away either, though Chrome on Android
+// ends its press as it ends a tap's. A secondary press, which opens a context menu on
+// one platform before its release and after it on another, puts nothing away. The
+// surface goes as the press completes, after the press's own handlers have read the
+// scene it began in, and before its click, which may open what replaces it;
+// `dismiss(path, from)` hears both ends' paths. Safari
 // on an iPhone sends a tap no click if a control comes into view after the finger
 // lifts, taking it for a menu that opened, as a draft's Edit does once its editor
 // closes. So a tap on a control puts the surface away as the click arrives, or once the

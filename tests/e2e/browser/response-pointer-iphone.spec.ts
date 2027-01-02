@@ -218,9 +218,9 @@ test("a comment begun on chosen words is still on them once its box has scrolled
     });
 });
 
-// A phone sends the page a finger's landing and its lift as the finger stops a scroll,
-// and a cancelled press as it starts one, with no mouse event or click for either. No
-// engine a test drives does.
+// Chrome on Android sends the page a finger's landing and its lift as the finger stops a
+// scroll, and every phone a cancelled press as one starts it, with no mouse event or
+// click for either. No engine a test drives does.
 test("a scroll by finger leaves the comment box open, and a tap puts it away", async ({
   page,
   serve,

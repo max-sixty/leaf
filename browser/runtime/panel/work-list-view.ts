@@ -301,7 +301,12 @@ const lineView = <Msg>(
                   .class("lf-row-lead lf-fp-work-mark")
                   .attr("role", "img")
                   .attr("aria-label", word)
-                  .children(statusSvg(h, line.standing)),
+                  // Each step draws the halo anew, so it breathes (symbols.ts, `halo`).
+                  .children(
+                    statusSvg(h, line.standing)
+                      .key(`step:${line.step}`)
+                      .attr("data-lf-step", line.step?.toString()),
+                  ),
             line.walked ? main.onMount(WalkedCard()) : main,
             end ? h.span.class("lf-row-end").children(end) : null,
           ),

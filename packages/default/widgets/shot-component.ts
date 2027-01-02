@@ -330,59 +330,44 @@ function maskDataUrl(blob: Blob) {
   });
 }
 
-// The queries' fetchers, with the images each capture decodes, once, for its frames
-// and every reading of its pixels. They last as long as the shots built with them, and
-// a load that fails is forgotten, so a pair that names it again loads it again.
-export const shotQueries = Layer.suspend(() => {
-  const decoded = new Map<string, Promise<HTMLImageElement>>();
-  const loadPair = ({ before, after }: Sources): Promise<Images> =>
-    Promise.all(
-      [before, after].map((source) => {
-        let loading = decoded.get(source);
-        if (!loading) {
-          loading = loadImage(source);
-          decoded.set(source, loading);
-          loading.catch(() => decoded.delete(source));
-        }
-        return loading;
-      }),
-    ) as Promise<Images>;
-  return Layer.mergeAll(
-    LoadCapture.toLayer(({ sources, metadata }) =>
-      attempt(async () => {
-        const images = await loadPair(sources).catch(() => {
-          throw new Error("a screenshot didn’t load");
-        });
-        return inspectCapture(sources, metadata, images);
-      }),
-    ),
-    ReadDifference.toLayer(({ sources }) =>
-      Effect.promise(() => Promise.allSettled(loads)).pipe(
-        Effect.andThen(
-          inTurn(async () => {
-            const reading = compareImages(...(await loadPair(sources)));
-            return { ...reading, description: describeDifference(reading) };
-          }),
-        ),
+// The queries' fetchers. Each loads the pair it reads, from the browser's own store once
+// the page has shown it, and keeps no decoded image, so a page left open holds none of the
+// captures an agent has since replaced.
+const loadPair = ({ before, after }: Sources): Promise<Images> =>
+  Promise.all([loadImage(before), loadImage(after)]);
+export const shotQueries = Layer.mergeAll(
+  LoadCapture.toLayer(({ sources, metadata }) =>
+    attempt(async () => {
+      const images = await loadPair(sources).catch(() => {
+        throw new Error("a screenshot didn’t load");
+      });
+      return inspectCapture(sources, metadata, images);
+    }),
+  ),
+  ReadDifference.toLayer(({ sources }) =>
+    Effect.promise(() => Promise.allSettled(loads)).pipe(
+      Effect.andThen(
+        inTurn(async () => {
+          const reading = compareImages(...(await loadPair(sources)));
+          return { ...reading, description: describeDifference(reading) };
+        }),
       ),
     ),
-    DrawMask.toLayer(({ sources }) =>
-      inTurn(async () => {
-        const images = await loadPair(sources);
-        const { width, height, data } = compareImagePixels(...images);
-        const canvas = new OffscreenCanvas(width, height);
-        canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
-        const url = await maskDataUrl(
-          await canvas.convertToBlob({ type: "image/png" }),
-        );
-        const image = document.createElement("img");
-        image.src = url;
-        await image.decode();
-        return { url, paper: paperOf(images[1]) };
-      }),
-    ),
-  );
-});
+  ),
+  DrawMask.toLayer(({ sources }) =>
+    inTurn(async () => {
+      const images = await loadPair(sources);
+      const { width, height, data } = compareImagePixels(...images);
+      const canvas = new OffscreenCanvas(width, height);
+      canvas2D(canvas).putImageData(new ImageData(data, width, height), 0, 0);
+      const url = await maskDataUrl(await canvas.convertToBlob({ type: "image/png" }));
+      const image = document.createElement("img");
+      image.src = url;
+      await image.decode();
+      return { url, paper: paperOf(images[1]) };
+    }),
+  ),
+);
 
 // The part of the shot a comment on one capture's picture names.
 const partOf = (side: typeof Side.Type) => `image:${side}`;
@@ -441,10 +426,10 @@ type Inspection = typeof Inspection.Type;
 type Choices = Required<Inspection>;
 // Where a pair opens before the reader chooses anything.
 const opening = (props: Props): Choices => ({
-  view: Schema.is(View)(props.attrs?.view) ? props.attrs.view : "pair",
+  view: Schema.is(View)(props.attrs.view) ? props.attrs.view : "pair",
   scale: "fit",
   full: false,
-  outlines: props.attrs?.outlines !== undefined,
+  outlines: props.attrs.outlines !== undefined,
   position: 50,
 });
 export const ShotKept = Kept.atom({

@@ -227,7 +227,7 @@ const threadReplyCommand = resultCommand(
       Flag.String("task").pipe(
         Flag.withMetavar("TITLE"),
         Flag.withDescription(
-          "answer: you owe more work; opens a task of yours under the reply's id, not yet started, which `leaf task status` updates",
+          "answer: it tells them something now, and you owe more work; opens a task of yours under the reply's id, not yet started, which `leaf task status` updates",
         ),
       ),
     ),
@@ -260,7 +260,9 @@ const threadReplyCommand = resultCommand(
     ),
     progress: Flag.Boolean("progress").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("post a one-line progress message, which answers nothing"),
+      Flag.withDescription(
+        "post a one-line progress message, which answers nothing and lights no dot",
+      ),
     ),
     question: Flag.String("question").pipe(
       Flag.withMetavar("[ID]"),

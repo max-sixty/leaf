@@ -309,6 +309,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       " the viewBox nearer the width it is shown at, or give it more room" +
       " (authoring-evidence.md, Interactive and visual evidence)",
   ),
+  "low-contrast": advice((at, v) => {
+    const count = num(v, "labels");
+    return (
+      `${at} draws ${count === 1 ? "a label" : `${count} labels`} below 3:1 contrast` +
+      ` in the ${str(v, "scheme")} scheme, lowest` +
+      ` (${formatQuoted(str(v, "words"))}) at ${num(v, "ratio")}:1` +
+      ` (${str(v, "fg")} on ${str(v, "bg")} ${str(v, "bg_source")})`
+    );
+  }),
   "page-report": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
   "browser-error": unread(
     (_at, v) =>

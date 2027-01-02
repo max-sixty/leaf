@@ -26,8 +26,8 @@
 
    rrweb doesn't see some of what Leaf draws, so this tells it, as attributes the player
    reads (`build/entries/rrweb/player.ts`): which popovers are open, and what stands in a
-   closed shadow root (`closedStage`). What a canvas, a frame of another origin or a CSS
-   highlight draws is missing from a recording. */
+   closed shadow root (`closedStage`). What a canvas, a frame or a CSS highlight draws is
+   missing from a recording. */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import type { eventWithTime } from "/vendor/rrweb-record.esm.js";
 import { closedStage } from "../base/closed-stages.js";
@@ -171,7 +171,9 @@ export const recorderLayer = Layer.effectDiscard(
             }
             tellStates(event.timestamp);
           },
-          blockSelector: ".lf-about-dialog, .lf-page-views",
+          // Reading a frame as it loads breaks its page in Chromium: the root element is then
+          // no `HTMLElement` to the page's own scripts.
+          blockSelector: "iframe, .lf-about-dialog, .lf-page-views",
           // A stylesheet goes by its address, as its text would take most of the recording.
           inlineStylesheet: false,
           // By tag, which rrweb reads beside the types its own type lists, so every field

@@ -12,6 +12,9 @@ const DISMISSES = "dialog form[method=dialog i] *, dialog form [formmethod=dialo
 // What the browser itself answers is left out.
 const IDLE = `:is(button:not([role]), input:not([type=hidden]), select, textarea, leaf-text, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor], ${DISMISSES})`;
 
+// A row whose whole face presses the control in it.
+const FACE = '[data-lf-focus-face=""]';
+
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
   [data-lf-shut] {
@@ -26,7 +29,7 @@ sheet.replaceSync(`
     background-color: var(--lf-chip) !important;
   }
   [data-lf-shut]:hover,
-  :is([data-lf-shut]:focus, :focus > [data-lf-shut]):not(:has([data-lf-shut]:hover) *) {
+  :is([data-lf-shut]:focus, ${FACE}:focus [data-lf-shut]):not(:has([data-lf-shut]:hover) *) {
     anchor-name: --lf-shut;
     column-rule-color: transparent;
   }
@@ -42,7 +45,7 @@ sheet.replaceSync(`
     pointer-events: none;
     visibility: hidden;
   }
-  :is([data-lf-shut]:is(:hover, :focus), :has([data-lf-shut]:is(:hover, :focus), :focus > [data-lf-shut])) ~ .lf-copy-tip {
+  :is([data-lf-shut]:is(:hover, :focus), :has([data-lf-shut]:is(:hover, :focus), ${FACE}:focus [data-lf-shut])) ~ .lf-copy-tip {
     visibility: visible;
   }
 `);
@@ -64,7 +67,7 @@ function shut(control: HTMLElement): void {
   control.setAttribute("data-lf-shut", "");
   control.setAttribute("aria-description", COPY);
   setAttrIfChanged(control, "aria-disabled", "true");
-  control.closest('[data-lf-focus-face=""]')?.setAttribute("tabindex", "-1");
+  control.closest(FACE)?.setAttribute("tabindex", "-1");
   if (control.tabIndex < 0) control.tabIndex = 0;
   if (control.matches("input:not(:read-write)")) {
     const field = control as HTMLInputElement;
@@ -103,13 +106,19 @@ export function shutUnsent(event: SubmitEvent): void {
   if (submitter) shut(submitter);
 }
 
-/** Shuts an asking widget's control as the reader points at it, in a copy that runs
- *  scripts, where the widget draws its controls again. */
-export function shutUnanswered({ target }: Event): void {
-  const control = (target as Element).closest<HTMLElement>(
-    '[data-lf-question] [aria-disabled="true"]:not([data-lf-shut])',
-  );
-  if (control) shut(control);
+/** Shuts a control that would record something as the reader reaches it, in a copy that
+ *  runs scripts, where its owner draws it again: one drawn disabled in a widget that
+ *  `records` names or in Leaf's margin, or a message box, which a copy closes. Leaf draws
+ *  others disabled for reasons of their own, such as a step past the last match, and an
+ *  author's form holds ones that its script turns on again. */
+export function shutUnrecorded(reached: Element, records: readonly string[]): void {
+  const shuts =
+    "[data-lf-gen]:disabled, :is([data-lf-gen], [data-lf-question] *)[aria-disabled=true], .lf-compose-seat leaf-text";
+  const control =
+    reached.closest<HTMLElement>(shuts) ??
+    reached.closest(FACE)?.querySelector<HTMLElement>(shuts);
+  const owner = [...records, ".lf-compose-seat", ".lf-margin-entry"].join();
+  if (control?.closest(owner) && !control.hasAttribute("data-lf-shut")) shut(control);
 }
 
 export function shutControls(tree: Document | ShadowRoot): void {

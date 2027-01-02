@@ -29,9 +29,10 @@ import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
 import { draftsOfWidget, loadDraft } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
-import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
+import { shutUnrecorded, shutUnsent } from "./shared/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig } from "./state/context.js";
+import { registry as declared } from "./state/registry.js";
 import { applicationState, sendingPart } from "./state/semantic-state.js";
 import { questionScope } from "./state/work/source.js";
 import { readWork } from "./records/work/place.js";
@@ -251,7 +252,12 @@ export function applicationLayer({
       if (config.offlineInteractive) {
         window.addEventListener("submit", shutUnsent);
         for (const aim of ["pointerover", "focusin"])
-          window.addEventListener(aim, shutUnanswered);
+          window.addEventListener(aim, ({ target }) =>
+            shutUnrecorded(
+              target as Element,
+              Object.keys(declared).filter((tag) => declared[tag].verbs),
+            ),
+          );
       }
 
       const overlay = annotationRenderer

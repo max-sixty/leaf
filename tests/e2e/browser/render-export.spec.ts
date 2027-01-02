@@ -11,7 +11,7 @@ import {
 } from "../harness/actions.ts";
 import { recorded } from "./playwright-trace.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { mediaPath, QUESTION_PAGE } from "../harness/pages.ts";
+import { mediaPath } from "../harness/pages.ts";
 import { leafPage, patchManifest, runLeaf } from "../harness/serve.ts";
 import {
   exampleMediaDir,
@@ -143,27 +143,63 @@ test("interactive export with a question reaches application presentation", asyn
   await expect(page.locator(".lf-floating-panel")).toBeHidden();
 });
 
-test("an interactive export paints a widget-owned text box", async ({
-  isolatedSession: session,
-  page,
-  serve,
-}) => {
-  const served = await serve(QUESTION_PAGE);
-  await openExport(page, session, served.pageDir, "addition.html", {
-    missingBrowser: true,
-  });
-  const cell = page.locator("#jobs .lf-options-write");
-  const field = cell.locator("leaf-text");
-  const send = cell.locator(".lf-compose-submit");
-  await expect(field).toHaveAttribute("placeholder", "Something else…");
-  await expect(send).toHaveAttribute("aria-disabled", "true");
-  await expect(send).toHaveAttribute("data-lf-empty", "");
-  await expect(send).toBeHidden();
-  await field.click();
-  await expect(field).toHaveAttribute("placeholder", /^Something else… ⏎/);
-  await writeField(field, "Portrait sketch");
-  await expect(send).not.toHaveAttribute("data-lf-empty", "");
-});
+test(
+  "an interactive export takes no words it can't keep, and says why",
+  {
+    tag: ["@firefox", "@webkit"],
+  },
+  async ({ isolatedSession: session, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Answers in a copy",
+        `<h1>Answers in a copy</h1><lf-group id="ask"><h2>Which venue?</h2><lf-options id="venue">` +
+          `<lf-option id="barn" label="The barn">Holds eighty.</lf-option></lf-options></lf-group>` +
+          `<lf-draft id="note"><pre>See you at the barn.</pre></lf-draft>` +
+          `<lf-board id="jobs"><lf-column id="todo" label="To do">` +
+          `<lf-card id="chairs" label="Chairs">Chairs</lf-card></lf-column>` +
+          `<lf-column id="done" label="Done"></lf-column></lf-board>` +
+          `<lf-group id="seats"><h2>How many seats?</h2><lf-playground id="room"><form>` +
+          `<label><input type="checkbox" name="own"> My own number</label>` +
+          `<label>Seats <input type="number" name="seats" disabled></label><button>Use it</button></form>` +
+          `<output name="summary">Seats.</output></lf-playground></lf-group>` +
+          `<script>document.querySelector("#room form").addEventListener("input", (event) => {` +
+          `const form = event.currentTarget; form.seats.disabled = !form.own.checked; });</script>`,
+      ),
+    );
+    await openExport(page, session, served.pageDir, "answers.html", {
+      missingBrowser: true,
+    });
+    const words = page.locator("#venue leaf-text");
+    await expect(words).toHaveAttribute("placeholder", "Something else…");
+    const controls = {
+      words,
+      "the option's row": page.locator("#barn"),
+      "the draft's pencil": page.locator("#note").getByRole("button", { name: "Edit" }),
+      "a card's grip": page.locator("#chairs").getByRole("button", { name: /^Move/ }),
+    };
+    for (const [name, control] of Object.entries(controls)) {
+      await control.click({ force: true });
+      const shut =
+        name === "the option's row" ? control.getByRole("checkbox") : control;
+      expect(await saysWhy(page, shut), name).toBe(true);
+      await page.keyboard.type("Portrait");
+    }
+    await expect(words).toHaveJSProperty("value", "");
+    await page.mouse.move(0, 0);
+    await words.focus();
+    await page.keyboard.type("Portrait");
+    expect(await saysWhy(page, words)).toBe(true);
+    await expect(words).toHaveJSProperty("value", "");
+    await expect(page.locator("#note")).toContainText("See you at the barn.");
+
+    // A setting the page's own script turns on again is the page's to answer.
+    const seats = page.locator("#room input[name=seats]");
+    await seats.hover({ force: true });
+    await page.locator("#room input[name=own]").check();
+    await seats.fill("40");
+    await expect(seats).toHaveValue("40");
+  },
+);
 
 test("exported workspace tabs open new evidence below the pinned strip", async ({
   browser,

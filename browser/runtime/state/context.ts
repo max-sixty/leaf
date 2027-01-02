@@ -130,6 +130,7 @@ export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;
 export const scopedMediaUrl = initialConfig.scopedMediaUrl;
 export const runtimeResource = initialConfig.runtimeResource;
+export const offlineInteractive = initialConfig.offlineInteractive;
 
 /** The active revision when the document is showing it, else null. */
 export const shownActive = <A extends { readonly revision: number }>(

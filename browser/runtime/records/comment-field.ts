@@ -101,6 +101,7 @@ import { chosenPress, OpenMethod, optionsPress, optionsRow } from "./field-optio
 import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
+import { offlineInteractive } from "../state/context.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 import type { AtomRead } from "../base/state-atom.js";
 import {
@@ -1399,7 +1400,8 @@ const CommentFieldNoDeps = Html.component({
       entering,
       key: suffix,
     };
-    const closed = Boolean(props.closed);
+    // A copy has nowhere to send words, or to keep them.
+    const closed = offlineInteractive || Boolean(props.closed);
     const uploading = session.uploading !== null;
     const corner = (props.cornerAtRest ?? true) || writing;
     const canSend = takesSend(props, h.reads);

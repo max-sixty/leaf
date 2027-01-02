@@ -31,7 +31,7 @@ import {
   runCommand,
 } from "./lib/command.ts";
 import { HARNESS_NAMES } from "./lib/harnesses.ts";
-import { fleetListing, fleetServer, pageData } from "./lib/page.ts";
+import { fleetServer, pageData } from "./lib/page.ts";
 import { launchAsked } from "./launch.ts";
 
 const USAGE = `usage: leaf package run fleet new-session.ts PAGE ACTION
@@ -42,18 +42,20 @@ Start the session that a press of Fleet's New session asks for.
   ACTION      the id of the \`launch\` action
   -h, --help  show this message`;
 
-const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
+/** The shell command that runs one of Fleet's scripts with this Leaf. */
+const command = (...words: readonly string[]) =>
+  [process.env["LEAF_BIN"]!, "package", "run", "fleet", ...words]
+    .map((word) => `'${word.replaceAll("'", "'\\''")}'`)
+    .join(" ");
 
 /** What the session is told beside the user's words. One they picked a harness or a model
  *  for (`settled`) is the one they want, so it isn't told to start another. */
 const note = (
   harness: string,
-  folder: string,
   page: string,
   action: string,
   settled: boolean,
 ): string => {
-  const launcher = [process.env["LEAF_BIN"]!, "package", "run", "fleet", "launch.ts"];
   const end =
     harness === "claude-code"
       ? 'Then end this session with `claude rm "$(basename "$CLAUDE_JOB_DIR")"`.'
@@ -62,16 +64,15 @@ const note = (
 Fleet, the user's list of agent sessions, started this session from its New session box.
 Their first message is what they typed there. No agent has read it before you.
 
-You are in ${folder}, where sessions from that box start
-whatever they are about. Work out where the task belongs: the repository they name, or
-else the one it is about. Work there in a worktree of its own, and read that repository's
-CLAUDE.md or AGENTS.md first if you started outside it. If you can't tell which repository
-they mean, ask them.`;
+The folder you start in says nothing about the task. Work out where it belongs: the
+repository they name, or else the one it is about. Work there in a worktree of its own,
+and read that repository's CLAUDE.md or AGENTS.md first if you started outside it. If you
+can't tell which repository they mean, ask them.`;
   if (settled) return where;
   return `${where}
 
 If they name another harness, or a model other than yours, start the session there instead,
-before anything else. Pipe this JSON to \`${[...launcher, page, action].map(quoted).join(" ")}\`:
+before anything else. Pipe this JSON to \`${command("launch.ts", page, action)}\`:
 
 {"repo": "<the repository's path>", "harness": "<claude-code, codex or antigravity>",
  "branch": null, "model": null}
@@ -86,26 +87,31 @@ await runCommand(async () => {
   const page = canonical(directory);
   const asked = askedBy(page, action);
   if (asked?.verb !== "launch") misused(USAGE, `the page holds no launch ${action}`);
-  const fleet = { page, url: fleetServer(page) };
+  const { url, session_cwd: trusted, session_alive } = fleetServer(page);
+  const fleet = { page, url };
   // What the user picked in the box, where they did.
   const { harness: picked, model } = asked.detail as Partial<Record<string, string>>;
   const harness =
     picked ??
     usualHarness(await pageData<DataFleetSessions>(fleet.url, "fleet-sessions"));
   const settled = picked !== undefined || model !== undefined;
-  const startIn = (repo: string, folder: string) =>
+  const startIn = (repo: string) =>
     launchAsked(
       fleet,
       asked,
       { repo, harness, model },
-      note(harness, folder, page, action, settled),
+      note(harness, page, action, settled),
     ).catch((error) => ({ ok: false as const, error: message(error) }));
-  let result = await startIn(homedir(), "their home folder");
-  if (!result.ok && harness === "claude-code") {
-    const { session_cwd: trusted } = fleetListing(page).own;
-    if (trusted !== null && isDirectory(trusted))
-      result = await startIn(trusted, `\`${trusted}\``);
-  }
+  const home = homedir();
+  let result = await startIn(home);
+  if (
+    !result.ok &&
+    harness === "claude-code" &&
+    trusted !== null &&
+    isDirectory(trusted) &&
+    canonical(trusted) !== canonical(home)
+  )
+    result = await startIn(trusted);
   if (result.ok) {
     if ("unshown" in result)
       throw new FleetError(
@@ -118,7 +124,12 @@ await runCommand(async () => {
   const text =
     `${name} didn't start this session. It said:\n\n` +
     `> ${result.error.replaceAll("\n", "\n> ")}\n\n` +
-    "Once you've seen to that, reply here and I'll start it.";
+    (session_alive
+      ? "Once you've seen to that, reply here and I'll start it."
+      : "Fleet has no agent running to read a reply. Run `claude` once in a project's " +
+        "folder and trust that folder, then start Fleet from there:\n\n" +
+        `\`\`\`\n${command("start.ts", "--page", page)}\n\`\`\`\n\n` +
+        "Then reply here and I'll start this session.");
   await putAnswer(fleet, asked, (before) => ({
     thread:
       before ?? openThread(page, { title: requestTitle(asked), text, question: true }),

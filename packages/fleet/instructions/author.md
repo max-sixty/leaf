@@ -23,7 +23,7 @@ echo '{"repo": "<path>", "harness": "<harness>", "branch": null, "model": null}'
   | leaf package run fleet launch.ts <page> <action id>
 ```
 
-The repository is one the user's words name, or else the one the task is about, and your own working directory where you can't tell, since Claude Code refuses to start a session in the home folder. The harness is `claude-code`, `codex` or `antigravity`. Give a branch or a model where they name one. Where they picked a harness or a model, the action's `detail` holds it.
+The repository is one the user's words name, or else the one the task is about. Where you can't tell, ask in that thread. The harness is `claude-code`, `codex` or `antigravity`. Give a branch or a model where they name one. Where they picked a harness or a model, the action's `detail` holds it.
 
 A page error that names `new-session.ts` and the action says what stopped the script. Where it names a session, that one has started, so ask it for a page, as for an ask request. Otherwise start the session as above.
 

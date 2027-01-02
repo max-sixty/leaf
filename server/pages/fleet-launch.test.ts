@@ -144,7 +144,6 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const [bg, option, note, ...rest] = started!.argv;
       assert.deepStrictEqual([bg, option], ["--bg", "--append-system-prompt"]);
       assert.deepStrictEqual(rest, ["--", PROMPT]);
-      assert.include(note!, "home folder");
       assert.include(note!, `a Leaf page made for it: \`${own}\``);
       const page = yield* fs
         .realPath(fleet.directory)
@@ -185,7 +184,7 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const argv = started!.argv;
       assert.strictEqual(argv[argv.indexOf("--model") + 1], "sonnet");
       const note = argv[argv.indexOf("--append-system-prompt") + 1]!;
-      assert.include(note, "home folder");
+      assert.include(note, "Work out where it belongs");
       assert.notInclude(note, "launch.ts");
       assert.deepStrictEqual(yield* fleet.answer, STARTED);
     },
@@ -222,11 +221,26 @@ describe("packages/fleet/scripts/new-session.ts", () => {
         [fleet.home, shop],
       );
       const { argv } = starts[1]!;
-      const note = argv[argv.indexOf("--append-system-prompt") + 1]!;
-      assert.include(note, `You are in \`${shop}\``);
       assert.strictEqual(argv.at(-1), PROMPT);
       assert.deepStrictEqual(yield* fleet.answer, STARTED);
       assert.deepStrictEqual(yield* fleet.threads, []);
+    },
+  );
+
+  inTempDir(
+    "tries the home folder once where Fleet's agent works there, which reads the reply",
+    function* (ctx) {
+      const home = yield* ctx.fs.realPath(ctx.dir);
+      const fleet = yield* pressed(ctx, {
+        holder: { session_cwd: home, session_alive: true },
+      });
+      yield* ctx.fs.writeFileString(ctx.path.join(fleet.binDir, "refuse"), "");
+      const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      assert.lengthOf(yield* readExeRuns(fleet.binDir, "claude"), 1);
+      const [asked] = yield* fleet.threads;
+      assert.include(asked!.join(" "), "Once you've seen to that, reply here");
+      assert.notInclude(asked!.join(" "), "start.ts");
     },
   );
 
@@ -245,6 +259,8 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       });
       const [asked, ...more] = yield* fleet.threads;
       assert.include(asked!.join(" "), REFUSAL);
+      // No agent holds Fleet to read a reply, so the thread says how to start one.
+      assert.include(asked!.join(" "), "'fleet' 'start.ts' '--page'");
       assert.include(asked!, "--question");
       assert.deepStrictEqual(more, []);
       assert.deepStrictEqual(yield* fleet.callsAs(SESSION), []);

@@ -832,8 +832,3 @@ lf-diff .lf-code-note {
   display: block;
   color: var(--lf-muted);
 }
-@media print {
-  .lf-diff-rows > .lf-code-note {
-    position: static;
-  }
-}

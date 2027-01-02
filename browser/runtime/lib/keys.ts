@@ -52,16 +52,19 @@ const DIGIT = /^\d$/u;
 const isNumber = (title: string) => title !== "" && !Number.isNaN(Number(title));
 
 /** The digit that gives each of `answers`, in the order they are listed, or undefined for
- *  one that has none. A digit never gives an answer named by another number. An answer
- *  named by one digit has it, and one named by a longer number has none. One named in
- *  words has the digit among its `keys`, or else the next after the highest above it, or,
- *  where an answer below has that one or a lower, the next after the highest of all. */
+ *  one that has none. An answer named by one digit has it, and beside it one named by a
+ *  longer number has none, as 10 on a scale of 0 to 10. Where no answer is named by a
+ *  digit, as in 10, 25, 50, a number counts as words. One named in words has the digit
+ *  among its `keys`, or else the next after the highest above it, or, where an answer
+ *  below has that one or a lower, the next after the highest of all. */
 export const answerDigits = (
   answers: readonly { readonly title: string; readonly keys?: readonly string[] }[],
 ): (string | undefined)[] => {
   const titles = answers.map(({ title }) => title.trim());
+  const digitNamed = titles.some((title) => DIGIT.test(title));
+  const numbers = titles.map((title) => digitNamed && isNumber(title));
   const own = answers.map(({ keys = [] }, at) =>
-    isNumber(titles[at]!)
+    numbers[at]
       ? titles[at]!
       : keys.find((key) => DIGIT.test(key) && !titles.includes(key)),
   );
@@ -78,7 +81,7 @@ export const answerDigits = (
     return digit;
   });
   return inPlace.map((digit, at) => {
-    if (digit !== undefined || isNumber(titles[at]!) || highest >= 9) return digit;
+    if (digit !== undefined || numbers[at] || highest >= 9) return digit;
     return String(++highest);
   });
 };

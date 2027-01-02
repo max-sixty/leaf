@@ -15,6 +15,7 @@ import {
   expectNear,
   holdRoutes,
   openPage,
+  openTouchPage,
   previewParts,
   rendered,
   resized,
@@ -280,6 +281,53 @@ test("the list keeps the reader's fold and focus", async ({ page, serve }) => {
   await focusInPage.call("releaseFocus", page);
   await resized(page, 390, 844);
   await expect(link).toBeHidden();
+});
+
+test("on a phone the list stays at the window's top and folds once a row is pressed", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    contents(
+      "Long page",
+      `${sections(["One", "Two"])}<section id="table-section"><h2 id="three">Three</h2>
+<div id="stuck" style="position: sticky; top: var(--lf-top); height: 30px"></div>
+<div style="height: 900px"></div></section>${sections(["Four", "Five"])}`,
+    ),
+  );
+  const page = await openTouchPage(browser, served.url, { isMobile: true });
+  const strip = page.locator("#contents");
+  const toggle = strip.locator("summary");
+  const list = strip.locator(".lf-toc-rows");
+  const topOf = async (at: Locator) => (await boxOf(at)).y;
+  const foot = async (at: Locator) => {
+    const box = await boxOf(at);
+    return box.y + box.height;
+  };
+
+  await page.evaluate(() =>
+    document.getElementById("three")!.scrollIntoView({ block: "start" }),
+  );
+  await scrollSettled(page);
+  expect(await topOf(strip)).toBe(0);
+  // A landing and what the page sticks both clear it.
+  expect(await topOf(page.locator("#three"))).toBeGreaterThanOrEqual(await foot(strip));
+  await scrolled(page, (await page.evaluate(() => scrollY)) + 300);
+  expect(await topOf(page.locator("#stuck"))).toBeCloseTo(await foot(strip), 0);
+
+  // The list opens over the page, which stays where it is.
+  const held = await topOf(page.locator("#four"));
+  // Playwright's own tap would scroll the strip clear of the landing room first.
+  const face = await boxOf(toggle);
+  await page.touchscreen.tap(face.x + 40, face.y + face.height / 2);
+  await expect(list).toBeVisible();
+  expect(await topOf(page.locator("#four"))).toBe(held);
+  await strip.getByRole("link", { name: "Two" }).tap();
+  await expect(list).toBeHidden();
+  await scrollSettled(page);
+  const landed = await topOf(page.locator("#two"));
+  expect(landed).toBeGreaterThanOrEqual(await foot(strip));
+  expect(landed).toBeLessThan((await foot(strip)) + 40);
 });
 
 test("revisions change the rows and keep the focused one", async ({ page, serve }) => {

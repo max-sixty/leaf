@@ -270,9 +270,8 @@ widget has given since, which sent what it held (`changesSince` in
 `../agents/page-ops.ts`). Beside words of the user's it also carries each quiet act that
 stood as they wrote them, which the words may be about (`goesAlong` in
 `../agents/delivery.ts`). `leaf task status` and a reply
-that answers also tell the agent what the user has changed since it last heard, less a
-change that came to nothing, such as a card moved and moved back (`changesUnheard` in
-`../agents/page-ops.ts`). A quiet act in a delivery says `sent: false`, one that ran a package's script
+that answers also tell the agent what the user has changed since it last heard
+(`changesUnheard` in `../agents/page-ops.ts`). A quiet act in a delivery says `sent: false`, one that ran a package's script
 (`$verbs.runs`) included. A script that fails is a page error, which has `attention`. A `resolve` or `reopen` without `attention` goes
 in no delivery, since it changes nothing the agent has to do, and the next delivery from
 its thread says whether the thread is closed.

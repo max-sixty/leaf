@@ -156,11 +156,17 @@ main > header #drawer-asked {
     width: 130px;
     height: 56px;
   }
+  /* The height of the drawers, so that a comment's mark on a slider passes under them
+     as the slider does. */
+  #feel > form {
+    --lf-top: calc(clamp(180px, 34dvh, 360px) + 101px);
+  }
   #feel > form:first-of-type {
     position: static;
     margin-block-start: 0;
     border-block-end-width: 0;
     max-block-size: none;
+    overflow: visible;
   }
   #feel > form ~ form {
     order: 2;

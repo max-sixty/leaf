@@ -1290,7 +1290,7 @@ const placesOf = async () => {
     await import("/runtime/records/thread/deferred-updates.js");
   const { threadReading } = await import("/runtime/records/thread/thread-card.js");
   const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
-  const reading = (answer, extra = [], changes = {}, tasks = []) =>
+  const reading = (answer, extra = [], changes = {}, tasks = [], workflows = []) =>
     threadReading(
       readThreadRecords(
         [
@@ -1305,7 +1305,7 @@ const placesOf = async () => {
         ],
         NO_DOCUMENT,
         new Map(),
-        [],
+        workflows,
         [],
         tasks,
       )[0],
@@ -1533,6 +1533,55 @@ test("each surface's rule for what it holds", async () => {
     }),
     true,
   );
+});
+
+// What a place holds back is words, so nothing the reader reads moves. Whether the agent
+// is at work is a claim about now: a line held past its answer says it ended.
+test("a held working message says at once that its work ended", async () => {
+  const { shownIn, reading, measured } = await placesOf();
+  const step = (id, seq, text, changes = {}) =>
+    agent(id, { seq, parent: "opening", text, progress: true, ...changes });
+  const running = (detail, detail_seq) => [
+    servedWorkflow({
+      input: "opening",
+      thread: "opening",
+      state: "running",
+      reason: null,
+      detail,
+      detail_seq,
+    }),
+  ];
+  const asked = reading(
+    "On to it.",
+    [step("step", 3, "Checking it")],
+    {},
+    [],
+    running("Checking it", 3),
+  );
+  const drawn = measured(EMPTY_PLACES, "outlet", asked);
+  assert.equal(shownIn(drawn, "outlet")?.working?.live, true);
+  const holding = (now) => shownIn(measured(drawn, "outlet", now), "outlet");
+
+  const ended = step("step", 3, "Checking it", { completed_by: "done" });
+  const done = agent("done", { seq: 4, parent: "opening", text: "Shipped." });
+  const held = holding(reading("On to it.", [ended, done]));
+  assert.equal(held?.held, true);
+  assert.equal(held?.working?.words, "Checking it");
+  assert.equal(held?.working?.live, false);
+  assert.equal(held?.working?.condition?.text, "Ended");
+
+  const next = holding(
+    reading(
+      "On to it.",
+      [ended, done, step("next", 5, "Writing it up")],
+      {},
+      [],
+      running("Writing it up", 5),
+    ),
+  );
+  assert.equal(next?.held, true);
+  assert.equal(next?.working?.live, true, "the agent is still at work here");
+  assert.equal(next?.working?.condition, null);
 });
 
 // A thread a card holds news of reads as it drew it (deferred-updates.js, `withheld`), so a

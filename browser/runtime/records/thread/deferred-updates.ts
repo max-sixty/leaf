@@ -57,9 +57,10 @@
    doesn't say that change (the user's choice): progress never counts as unread, and the
    receipt on the user's message, such as "On it", already says the agent is working, so
    a red "1 new message" over a draft announces news the user owes nothing. Held alone,
-   it shows by any route below but the notice. Rejected: counting each held step as "1
-   new message", and "Work in progress" or "Work changed" where the working message
-   changes alone, which repeat that receipt.
+   it shows by any route below but the notice. Its words alone wait: its line says at
+   once when the work it names has ended (`heldWorking`). Rejected: counting each held
+   step as "1 new message", and "Work in progress" or "Work changed" where the working
+   message changes alone, which repeat that receipt.
    A step goes when the message that ended it shows. Changes to other existing
    messages, reactions, folds and resolution use the same hold as a seat in page flow,
    and a notice calls a changed message an edit.
@@ -153,6 +154,7 @@
    it is scrolled, so nothing tells the reader a row is cut off. */
 import { alike } from "../../base/snapshot.js";
 import { counted } from "../../lib/text-format.js";
+import { leafText } from "../../base/voice.js";
 import {
   type ClipCache,
   growthAfterIsSeen,
@@ -715,10 +717,26 @@ export const plain = (
     keptOpen: Object.freeze([...keptOpen]),
   });
 
+// The working message as `drawn`, held while `now` would draw other words or none. Its
+// words and room wait, but whether work is under way is a claim about now, so its sheen
+// and the condition beside its time read as they stand, in the head row, which keeps its
+// size. Once the thread has no work in hand, the line says it ended.
+const ENDED = leafText("Ended");
+const heldWorking = (
+  drawn: ThreadReading["working"],
+  now: ThreadReading["working"],
+): ThreadReading["working"] =>
+  drawn &&
+  Object.freeze({
+    ...drawn,
+    live: now?.live ?? false,
+    condition: now ? now.condition : ENDED,
+  });
+
 // The thread as `drawn` shows it, holding back the news `change` of `reading`, read as
 // the page that calls its agent `agent` reads it: what the news changes stands as drawn
-// (`withheld`), the working message keeping its drawn presence while its arrival or
-// departure is held, and the summaries `drawn` kept open where they still stand.
+// (`withheld`), the working message keeping its drawn words while a change of them is held
+// (`heldWorking`), and the summaries `drawn` kept open where they still stand.
 function heldReading(
   drawn: ShownThread,
   reading: ThreadReading,
@@ -728,7 +746,9 @@ function heldReading(
   const held = threadReading(withheld(drawn.source, reading.source), agent);
   return Object.freeze({
     ...held,
-    working: change.news.working ? drawn.working : reading.working,
+    working: change.news.working
+      ? heldWorking(drawn.working, reading.working)
+      : reading.working,
     held: true,
     news: said(change.news),
     keptOpen: drawn.keptOpen,

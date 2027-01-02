@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator } from "effect/ui/testing";
-import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";

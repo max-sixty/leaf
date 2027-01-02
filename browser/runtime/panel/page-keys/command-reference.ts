@@ -79,7 +79,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { isHTML } from "../../shared/shadow-tree.js";
 import { capitalized, labelWords } from "../../lib/text-format.js";
 import { dismissPopovers, returnFocus } from "../../readings/focus-return.js";

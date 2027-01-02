@@ -127,6 +127,37 @@ test("a search marks more matches than one call takes arguments", async ({
 const ENGINES = { tag: ["@firefox", "@webkit"] };
 
 test(
+  "a step into a closed disclosure shows its match marked from the first frame",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Folded",
+        '<p>A needle.</p><details><summary>More</summary><p id="p1">A folded needle.</p></details>',
+      ),
+    );
+    await openPage(page, served.url);
+    await page.keyboard.press("/");
+    await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
+    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 2");
+    const marked = page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const look = () => {
+            const words = document.getElementById("p1")!;
+            if (words.checkVisibility())
+              resolve(words.hasAttribute("data-lf-search-words"));
+            else requestAnimationFrame(look);
+          };
+          look();
+        }),
+    );
+    await page.keyboard.press("Tab");
+    expect(await marked).toBe(true);
+  },
+);
+
+test(
   "a match in words not yet drawn is marked as the user comes to it",
   ENGINES,
   async ({ page, serve }) => {

@@ -6,9 +6,10 @@
  * Exports `FilterShare` so custom filter widgets and filterable children such as
  * `lf-options` can coordinate without coupling to `lf-filter`'s UI:
  * - A filterable child reads `FilterShare` (`optional: true`), reports
- *   `Array<{ key, selected?, attrs, text }>`, marks hidden items with
+ *   `Array<{ key, id?, selected?, attrs, text }>`, marks hidden items with
  *   `hidden="until-found"` and `data-lf-filter-hidden="<key>"`, and relies on bubbling
- *   `beforematch` for reveal.
+ *   `beforematch` for reveal. `id` is the item's own, and the filter's `rows` output
+ *   lists only items that have one.
  * - A custom filter host provides `FilterShare` (`name: "Filter"`, value `string[] | null`
  *   of visible item keys, `collects` the child reports) and listens for `beforematch` on
  *   its host element.
@@ -33,6 +34,7 @@ import {
   type SourceElement,
   type SourceNode,
   sourceText,
+  Tell,
   widgetProps,
 } from "/runtime/leaf.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
@@ -536,6 +538,7 @@ export const Filter = Html.component({
 
     interface Entry {
       readonly key: string;
+      readonly id?: string | undefined;
       readonly values: readonly string[];
       readonly digits: readonly string[];
       readonly numbers: readonly (number | null)[];
@@ -545,7 +548,11 @@ export const Filter = Html.component({
     }
     const read: readonly (Omit<Entry, "digits" | "numbers"> & Pick<Row, "langs">)[] =
       directRows
-        ? [...directRows].map(([{ key }, row]) => ({ key, ...row }))
+        ? [...directRows].map(([{ key, attrs }, row]) => ({
+            key,
+            id: attrs.id,
+            ...row,
+          }))
         : sharedItems.map((item) => ({
             ...item,
             values: fields.map(({ name }) => item.attrs[slug(name)] ?? ""),
@@ -766,6 +773,11 @@ export const Filter = Html.component({
           : null,
       ]);
 
+    // What another widget reads: the rows that match, whether or not Find has brought
+    // back another.
+    const matching = entries.flatMap((entry) =>
+      entry.id && passes(entry) ? [entry.id] : [],
+    );
     const attrs = (node: SourceElement) =>
       visibleDirect.has(node.key)
         ? {}
@@ -811,7 +823,13 @@ export const Filter = Html.component({
     })[0];
 
     return renderHost(h, (root) =>
-      root.onMount(Watch(unread ? { unread } : {})).children(tools, renderedChildren),
+      root
+        .onMount(Watch(unread ? { unread } : {}))
+        .children(
+          tools,
+          renderedChildren,
+          Tell(h, { key: "rows", props: { outputs: { rows: matching } } }),
+        ),
     );
   },
 });

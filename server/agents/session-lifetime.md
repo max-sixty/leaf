@@ -23,9 +23,10 @@ turn has ended, and until then it takes input. It tells each connected client wh
 has, and the session's adapter then ends the session. A process being replaced drops its
 clients without a word, so a lock let go of with no such word counts as held for 30
 seconds more (`RESTART_GRACE`).
-A conversation of Antigravity's desktop app lives until it is archived or deleted. Its
-owner names the process that last ran it, and the app opening again changes that process
-and keeps the generation, so the conversation goes on holding its pages.
+A conversation of Antigravity's desktop app or `agy` lives until it is archived or
+deleted. Its owner names the process that last ran it. The app opening again, or the next
+prompt after `agy` opens the conversation again, changes that process and keeps the
+generation, so the conversation goes on holding its pages.
 When a harness process exits, or says it has ended a session it owned, that session ends.
 `leaf session end` ends a session whatever its owner. It is for one that stopped in a
 way Leaf can't see, such as a background job that `claude stop` stopped. A session whose
@@ -70,15 +71,17 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   has put everything down ("Workflows and tasks").
 - **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt, a
   request that failed or the end of the process that ran it. The hook or transcript that
-  hears the turn end records that, as does whatever records that the process ended, and
-  T3 Code, which has neither, says it of its latest run (`liveTurn`). Leaf never infers
-  it. An open turn is believed for 15 minutes after its last prompt, handoff or start of
-  the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
-  not running but doesn't say it ended.
+  hears the turn end records that, as does whatever records that the process ended. T3
+  Code, which has neither, says it of its latest run (`liveTurn`). Antigravity runs its
+  Stop hook at every other end of a turn but not at the user's interrupt, so a turn still
+  open once its own record says the conversation is idle was cut, and the next prompt's
+  hook records that (`silentInterrupt`). An open turn is believed for 15 minutes after its
+  last prompt, handoff or start of the session's own, and on Codex after each tool call.
+  Past that, Leaf reads the turn as not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard, and T3 Code's turns and pending runtime requests come
   from its `statev2.sqlite`), which adds what no hook sees: a dialog open in the agent's
-  terminal or T3 Code thread, and a session still busy after its turn
+  terminal, Antigravity or T3 Code thread, and a session still busy after its turn
   closed. No harness says which page or input a step was for, so
   its word that the session is busy stays the session's (`step`), and never puts a page or
   a message at work. An interrupt or a dialog does reach messages: an unanswered update
@@ -143,15 +146,19 @@ is the agent's word that it has an item in hand. It ends when:
 
 - the item is answered or ended, or a non-`running` `task_status` moves it;
 - a `handoff` follows it, or a newer start on the item replaces it;
+- the turn that wrote it is cut short, by the user's interrupt or a request that failed.
+  The session remembers each such turn (`cutTurns`), so a later prompt doesn't revive the
+  start. Where a subagent or fork works on past the interruption (`worksPast`), the start
+  stands until the harness shows the session at rest;
 - the generation of the session that wrote it ends, or the process that ran a Claude Code
-  conversation does, as when the user closes the terminal or a run that answered a
-  comment is over. Neither a later generation under the same session id nor a resume
-  that takes this one up again revives it;
+  or Antigravity conversation does, as when the user closes the terminal or a run that
+  answered a comment is over. Neither a later generation under the same session id nor a
+  resume that takes this one up again revives it;
 - another session takes the page. The start counts again if the session that wrote it
   takes the page back in the same generation. A session that publishes its claim again
   takes nothing, so other sessions' starts stand.
 
-The end of a turn doesn't end a start, and neither does a harness's report that
+A turn that ends by itself doesn't end a start, and neither does a harness's report that
 background work finished: such a report doesn't say which item the work was for, and
 some never arrive. So that a forgotten start doesn't show as "On it" for ever, each
 prompt lists the items the agent has marked running, with their ages. A start that a
@@ -180,8 +187,8 @@ delivery
 holding what `deliverable` (`delivery.ts`) says the session may take. That includes
 updates that the session holding the page before took and left unanswered.
 
-- **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
-  prompt and each Stop starts, which has the session's process watch and wakes the
+- **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that a
+  resume, each prompt and each Stop starts, which has the session's process watch and wakes the
   session by exiting 2 ("One process for each session"). A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
   watch goes on and wakes the session for new input, and never for what the turn took and
@@ -240,8 +247,8 @@ adds to a turn.
 **Claude Code's module hands the input over** (`hooks/claude-code.ts`), through events
 Claude Code raises for every user's plugins. Its Stop only closes the turn, since none
 of those events continues one: the watch opens the next turn for what waits. Where the
-module paused, or Claude Code never loaded it, no watch runs, and the page's server
-wakes the idle session for input ("Nudging a session with no watcher"). Its message
+module paused, or Claude Code never loaded it, only a resume starts a watch, and
+otherwise the page's server wakes the idle session for input ("Nudging a session with no watcher"). Its message
 names `leaf wait`, which hands the input over, if no hook has run or its last wake
 opened no turn.
 
@@ -291,9 +298,8 @@ start hook takes up the generation the session left, now owned by the new proces
 starts the server of each page the session still means to serve (`reconnect.ts` says
 which those are). It publishes no claim, since the session's own claims count again, and
 opens no turn, so the page reads as held by a session between turns. The hook runs
-beside the resuming session, so nothing waits for the servers. The page's server
-then wakes the session for input that never reached it ("Nudging a session with no
-watcher").
+beside the resuming session, so nothing waits for the servers. The watch that starts
+beside it wakes the session for input that never reached it.
 
 A harness can also move a conversation to a session with a new id, ending the one it was
 in, as Claude Code does when the user exits to the background. The new session's start
@@ -370,7 +376,7 @@ one opens a turn, the page reads the session as `away`, so it tells the user to 
 the agent.
 
 Antigravity and T3 Code depend on nudges. Claude Code needs one where its watch failed or
-timed out, after a resume or a clear until the first prompt starts a watch, and where the
+timed out, after a clear until the first prompt starts a watch, and where the
 user interrupted the turn in which the session claimed its first page, since the watch
 that started with that turn found no page and exited. The adapter and the host open turns
 themselves and take none.
@@ -407,7 +413,7 @@ start --lifetime` changes how long without restarting a running server
 (`../../skills/leaf/references/serving-pages.md`, "Page lifetime"). A `session` server
 retires within about ten seconds of no live session holding its page, and a `persistent`
 one runs until `leaf server stop`. Where a live session holds the page and no process has it
-open (`sessionOpen`), as while Antigravity's app or a Claude Code terminal is closed,
+open (`sessionOpen`), as while Antigravity or a Claude Code terminal is closed,
 the server stays up while a tab has the page open, and for an hour after. A claim coming
 or going never changes the record, so a session that takes the page after its server
 retired can revive it. Only a stop makes the record say to stay down. One server

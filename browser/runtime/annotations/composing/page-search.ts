@@ -37,7 +37,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameSegments } from "../../readings/resolved-target.js";
 import { unhandledRunner } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
@@ -318,12 +318,19 @@ export const searchMarksLayer = Layer.effectDiscard(
         else CSS.highlights.delete(SEARCH_MATCH);
       }
       const current = found[active];
-      if (current && current !== painted.found[painted.active])
+      if (current && current !== painted.found[painted.active]) {
+        const ranges = matchRanges(current);
+        // The step draws these words, so they don't wait to come near.
+        const unheld = ranges
+          .map(({ startContainer }) => holdingElement(startContainer))
+          .filter((element) => element && !holding.has(element));
+        for (const element of unheld) holding.set(element!, "");
+        if (unheld.length) holders(new Map(holding));
         CSS.highlights.set(
           SEARCH_ACTIVE,
-          Object.assign(new Highlight(...matchRanges(current)), { priority: 5 }),
+          Object.assign(new Highlight(...ranges), { priority: 5 }),
         );
-      else if (!current) CSS.highlights.delete(SEARCH_ACTIVE);
+      } else if (!current) CSS.highlights.delete(SEARCH_ACTIVE);
       painted = { found, active };
     };
     yield* registered(() =>

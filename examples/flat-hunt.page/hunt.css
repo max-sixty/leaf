@@ -85,6 +85,10 @@ lf-flat-hunt {
     padding: 20px;
   }
 }
+/* Archivo's space is too thin to part bold words. */
+lf-flat-hunt * {
+  word-spacing: 0.06em;
+}
 lf-flat-hunt :is(button, input, textarea) {
   font: inherit;
   color: inherit;

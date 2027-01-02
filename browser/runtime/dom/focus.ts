@@ -186,7 +186,8 @@ const pressLedAtom = Atom.make((get) => typeof get(latestInput.atom) !== "string
 // Overrides `:focus-visible` across a single task when the browser disagrees with Leaf's
 // own focus state:
 // - `"hidden"`: pointer press focus went unseen; holds `shownFocus` null across
-//   Chromium's synchronous `:focus-visible` flip on keydown until the key's task ends.
+//   Chromium's synchronous `:focus-visible` flip on keydown until the key's task ends,
+//   or the next key, which can come before the timer that ends the task.
 // - an object token: `focusDestination(..., { visible: true })` landed on a control whose
 //   browser ignored `focusVisible: true` (such as a `<button>` in Chromium after a click);
 //   holds `shownFocus` on that node only until the task ends so an immediate picked
@@ -737,18 +738,27 @@ export const currentLocationLayer = Layer.effectDiscard(
     );
     look(read);
 
+    const showRinged = () => {
+      if (read(focusOverride.atom) === "hidden" && standing(read)?.matches(SHOWS_FOCUS))
+        focusOverride.set(null);
+    };
+    // Whether the last key since a press left the control they are on ringed.
+    let ringed = false;
     for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
       window.addEventListener(
         type,
         (event) => {
           if (type === "pointerdown") {
             const pressed = pressOn(event.composedPath());
+            ringed = false;
             latestInput.set(pressed);
             const was = read(here.atom);
             here.set(put(was.node, was.cause, { ...was, pressed }));
             invalidate(focusMoved);
             watchAround(standsPressed(pressed.on));
           } else if (event instanceof KeyboardEvent) {
+            if (ringed) showRinged();
+            ringed = standing(read)?.matches(SHOWS_FOCUS) ?? false;
             const { key, ctrlKey: ctrl, metaKey: meta } = event;
             latestInput.set(tabStep({ key, ctrl, meta }) ? "tab" : "key");
           }
@@ -759,12 +769,7 @@ export const currentLocationLayer = Layer.effectDiscard(
             arrive(read, put(null, "move", { pressed }));
           if (type === "keydown" || type === "pointerdown")
             setTimeout(() => {
-              if (
-                type === "keydown" &&
-                read(focusOverride.atom) === "hidden" &&
-                standing(read)?.matches(SHOWS_FOCUS)
-              )
-                focusOverride.set(null);
+              if (type === "keydown") showRinged();
               look(read);
               if (read(latestInput.atom) === "tab") latestInput.set("key");
             });

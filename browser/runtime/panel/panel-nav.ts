@@ -19,10 +19,11 @@ import {
   keysStartAt,
   pressLed,
 } from "../dom/focus.js";
+import { drawn } from "../dom/focus-targets.js";
 import { clippedPlace, outOfWindow, placeBox } from "../dom/geometry.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { inChrome } from "../base/ui-marks.js";
-import { returnFocus } from "../readings/focus-return.js";
+import { blurToReading } from "../readings/focus-return.js";
 import { PageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { earlierEntries, type EntryRecord } from "../records/history.js";
@@ -186,11 +187,11 @@ const makePanelNav = Effect.gen(function* () {
   /** Takes a user in the panel back to the widget its view interrupted, while the page
    *  still shows it, so its keys go on, else to where they read. */
   function leavePanel() {
-    const inView = interrupted.peek().filter((at) => {
+    const back = read(interrupted.atom).find((at) => {
       const box = placeBox(at);
-      return !outOfWindow(box) && clippedPlace(at, new Map(), box);
+      return drawn(at) && !outOfWindow(box) && clippedPlace(at, new Map(), box);
     });
-    returnFocus(...inView);
+    if (!back || !focusDestination(back, "return")) blurToReading();
   }
 
   // A list the panel opens, resolving with whether it stands once its arrival

@@ -12,9 +12,10 @@
  * at the set.
  *
  * One box anchored in CSS to the chosen choice, with a transition on its insets, would
- * need no script. It would be the mark at rest too, so a browser that can't anchor it, as
- * Safari before 26 can't, would show none, and Firefox moves such a box at once, without
- * its transition, when the anchor's name moves. It would also travel on every change. */
+ * need almost no script, but it also travels when the set's layout shifts: when a row
+ * above the chosen one grows, the box comes off its row and slides after it. Firefox moves
+ * it at once, without its transition, and Safari before 26, which can't anchor it, would
+ * show no mark at all, since that box is the mark at rest too. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { nextRender } from "../shared/frame-pass.js";
 import { motionTime } from "../shared/motion-timing.js";

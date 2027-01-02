@@ -29,7 +29,7 @@ export type SeatSet = {
   /** Seat outside the target's left edge (when clear of neighbor blocks). */
   outsideLeft?: Box | null | undefined;
   /** Seats in the margin beside the block holding a run of words, nearest the words'
-   *  line first. */
+   *  line first. Absent where the target is no run of words in a block. */
   aside?: readonly Box[] | undefined;
 };
 export type Row = {
@@ -580,9 +580,12 @@ export function placeRow(
     rect =
       leastCovering(
         [
-          // In their bounds, which an opened fold narrows, so a place beside the target
-          // still counts.
-          ...choices.map((seat) => seat && boundedHome(seat, bounds)),
+          // A run of words' places are brought inside the bounds, which an opened fold
+          // narrows, so one beside the words still counts. Any other target's are passed
+          // over there, since brought in one would straddle the target's edge.
+          ...(seats.aside
+            ? choices.map((seat) => seat && boundedHome(seat, bounds))
+            : choices),
           ...seats.along,
           ...(read ? [below] : []),
         ],

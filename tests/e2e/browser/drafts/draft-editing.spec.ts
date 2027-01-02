@@ -3265,7 +3265,9 @@ test("a long draft's tools stay in reach of a finger until its bottom border is 
       await rendered(page);
       expect(await page.evaluate(() => scrollY)).toBe(at);
       await sending(page, "the save", () => draftControl(page, "save", "note").tap());
-      const typed = await boxOf(page.locator("#note .lf-draft-body p", { hasText: word }));
+      const typed = await boxOf(
+        page.locator("#note .lf-draft-body p", { hasText: word }),
+      );
       expect(typed.y).toBeGreaterThan(keyboard / 2);
       expect(typed.y + typed.height).toBeLessThan(keyboard);
     }

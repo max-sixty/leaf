@@ -88,7 +88,6 @@ export const FilterScope = Html.component({
   update: {
     Collected: ($, { reports }) => $.emit(ScopeMessage.Collected({ reports })),
   },
-  parts: () => ({}),
 });
 
 const SelectionState = Schema.Literals(["all", "selected", "unselected"]);

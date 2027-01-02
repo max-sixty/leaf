@@ -30,7 +30,13 @@ import {
   SUBJECT_MARK,
   wheelStep,
 } from "./helpers.ts";
-import { boxOf, center, commentOn, readEdges, rectsMeet } from "../../harness/actions.ts";
+import {
+  boxOf,
+  center,
+  commentOn,
+  readEdges,
+  rectsMeet,
+} from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 
@@ -893,7 +899,9 @@ ${lines("after")}</div></lf-pane>`,
     await turn("#findings-body", -200, 120);
     // Playwright's own click waits for the marker to take a press.
     await page.mouse.click(...(await center(marker)));
-    await expect(page.locator(".lf-margin-preview .lf-msg")).toHaveText(/Which tenant\?/);
+    await expect(page.locator(".lf-margin-preview .lf-msg")).toHaveText(
+      /Which tenant\?/,
+    );
   },
 );
 

@@ -657,7 +657,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   font: var(--lf-font-message);
 }
 /* The body holds the field's reach past it, so the message's box is the room it takes. */
-.lf-msg-editor ~ :not(.lf-drawing-reference) {
+.lf-msg-body > .lf-msg-editor ~ :not(.lf-drawing-reference) {
   display: none;
 }
 .lf-msg-body:has(> .lf-msg-editor) {

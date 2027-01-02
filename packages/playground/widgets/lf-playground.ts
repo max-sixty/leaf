@@ -650,11 +650,7 @@ const reading = (
       // only a playground that would draw an ⓘ measures.
       const measure = () => {
         if (args.infos)
-          send(
-            Message.MeasuredRoom({
-              room: picturesRoom(authoredPage(get), host),
-            }),
-          );
+          send(Message.MeasuredRoom({ room: picturesRoom(authoredPage(get), host) }));
       };
       // Open iframe copies for the hovered setting, reused when moving across its options.
       let open: {
@@ -1477,11 +1473,7 @@ const fieldWords = (field: Control) => {
 };
 
 const Buttons = Schema.Array(
-  Schema.Struct({
-    says: Schema.String,
-    value: Schema.String,
-    shut: Schema.Boolean,
-  }),
+  Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),
 );
 
 const PictureState = Schema.Literals(["shown", "empty", "same"]);
@@ -1665,10 +1657,7 @@ const record = ($: Step) => {
     Command.interrupt(Pause),
     RecordAction.withAdmission({
       verb: "tune",
-      detail: {
-        values: valuesIn(settings),
-        ...(scripted.length && { scripted }),
-      },
+      detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
       summary: `Changed ${named($.props)}`,
     }).pipe(Command.map((delivery) => Message.Recorded({ settings, delivery }))),
   );
@@ -1741,9 +1730,7 @@ const SampleHost = Html.component({
     collects: {
       schema: SampleFocusReport,
       onChange: (reports) =>
-        Message.SampleFocused({
-          focused: reports.some((each) => each.focusedSample),
-        }),
+        Message.SampleFocused({ focused: reports.some((each) => each.focusedSample) }),
     },
   },
 }).make({
@@ -1912,10 +1899,7 @@ export const Playground = Html.component({
         );
     },
     LeftAlone: ($, { name, had }) =>
-      set($, $.model, {
-        ...only($.model.mine, (each) => each !== name),
-        ...had,
-      }),
+      set($, $.model, { ...only($.model.mine, (each) => each !== name), ...had }),
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       if (props.readonly) return $;
@@ -2153,10 +2137,7 @@ export const Playground = Html.component({
                   "Close",
                   { action: "close" },
                   (press) =>
-                    press.attrs({
-                      popovertarget: id,
-                      popovertargetaction: "hide",
-                    }),
+                    press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
               renderSource(h, node, { attrs: { "data-lf-authored": "" } }),
@@ -2239,10 +2220,7 @@ export const Playground = Html.component({
           selectedAt < 0 && h.div.key("live").class("lf-playground-live"),
         ]);
     const nameOf = ({ node, small }: Options[number]) =>
-      sourceText({
-        ...node,
-        children: node.children.filter((each) => each !== small),
-      })
+      sourceText({ ...node, children: node.children.filter((each) => each !== small) })
         .replace(/\s+/g, " ")
         .trim();
     const drawInfo = (option: Options[number], of: SourceElement) => {
@@ -2331,9 +2309,7 @@ export const Playground = Html.component({
       const radio = picks.get(node);
       const attrs = {
         ...(radio && {
-          style: asPicked(node, {
-            [radio.attrs.name!]: radio.attrs.value ?? "on",
-          }),
+          style: asPicked(node, { [radio.attrs.name!]: radio.attrs.value ?? "on" }),
           "data-lf-playground-would": wouldBe(radio),
         }),
         "data-lf-scroll": scrolls(node),
@@ -2349,9 +2325,7 @@ export const Playground = Html.component({
       if (said.includes(node))
         return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
       if (node.tag === "button")
-        return renderSource(h, node, {
-          attrs: interactive ? {} : { disabled: true },
-        });
+        return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = (laidOut && settings.get(node)) || [];
       // One picture for each option, and one of the live settings, which shows while none
       // of them stands.

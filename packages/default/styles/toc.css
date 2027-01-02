@@ -3,7 +3,8 @@
  * maintainer doesn't want one on a block. In a reading column with room in its start
  * gutter, under a mouse, it is a fixed map: each row stands on a rule at `--lf-toc-at`
  * (lf-toc.ts), the lens on the rule shows the part in view, and the words show over the
- * page once the map is pointed at, focused or addressed by Go-to.
+ * page once the map is pointed at, focused or addressed by Go-to. Words that Go-to or
+ * focus showed under a resting pointer go when it ends (lf-toc.ts, `followPointer`).
  *
  * The map hides while a block that reaches the gutter crosses it. The maintainer would
  * rather see a fault in the map than have core or a Layout do anything for its sake, so
@@ -204,7 +205,10 @@ html:not([data-lf-interactive]) [data-lf-view] {
       }
       html[data-lf-interactive]
         body:not([data-lf-go-to-active])
-        lf-toc[data-lf-toc-covered]:not(:hover, :focus-within) {
+        lf-toc[data-lf-toc-covered]:not(
+          :hover:not([data-lf-toc-strayed]),
+          :focus-within
+        ) {
         opacity: 0;
         z-index: 0;
       }
@@ -333,8 +337,8 @@ html:not([data-lf-interactive]) [data-lf-view] {
         opacity: 0;
         transition: opacity var(--lf-motion-fold) ease-out;
       }
-      lf-toc:is(:hover, :focus-within) [data-lf-toc-on],
-      lf-toc:is(:hover, :focus-within) .lf-toc-rows::after {
+      lf-toc:is(:hover:not([data-lf-toc-strayed]), :focus-within) [data-lf-toc-on],
+      lf-toc:is(:hover:not([data-lf-toc-strayed]), :focus-within) .lf-toc-rows::after {
         opacity: 1;
         pointer-events: auto;
       }

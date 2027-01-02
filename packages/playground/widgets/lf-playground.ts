@@ -120,23 +120,21 @@ const PAUSE_MS = 1000;
 // On each submit button: whether what it sent is still current (`chosen`) or has been
 // changed since (`edited`).
 const SUBMIT_ATTR = "data-lf-playground-submit";
-// The user's acts, in which a page may set a field, and whether a script may still be
-// answering one once it is over, as typing and scrolling ask nothing of it.
-const ACTS = {
-  pointerdown: false,
-  pointercancel: false,
-  touchend: false,
-  keydown: false,
-  keyup: false,
-  input: false,
-  pointerup: true,
-  mouseup: true,
-  dragstart: true,
-  drop: true,
-  dragend: true,
-  click: true,
-  change: true,
-};
+// The user's acts, in which a page may set a field. A script may still be answering one of
+// `ASKS` once it is over, where typing and scrolling ask nothing of it.
+const ASKS = [
+  "pointerup",
+  "mouseup",
+  "dragstart",
+  "drop",
+  "dragend",
+  "click",
+  "change",
+];
+const ACTS = [
+  ...["pointerdown", "pointercancel", "touchend", "keydown", "keyup", "input"],
+  ...ASKS,
+];
 
 const isRecord = (value: unknown): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -774,6 +772,18 @@ const reading = (
       measure();
       if (args.interactive) {
         const signal = yield* Effect.abortSignal;
+        const on = <K extends string>(
+          target: EventTarget,
+          types: readonly K[],
+          hear: (event: (WindowEventMap & Record<string, Event>)[K]) => void,
+          capture = false,
+        ) => {
+          for (const type of types)
+            target.addEventListener(type, hear as (event: Event) => void, {
+              capture,
+              signal,
+            });
+        };
         const ours = ({ target }: Event) =>
           target instanceof Element &&
           (host.contains(target) || forms().includes((target as Control).form!));
@@ -790,39 +800,35 @@ const reading = (
         let act: Event | null = null;
         const acting = () =>
           act && (act.eventPhase || act.type === "pointerdown") ? act : null;
-        for (const [type, asks] of Object.entries(ACTS))
-          window.addEventListener(
-            type,
-            (event) => {
-              if (!event.isTrusted || act?.eventPhase) return;
-              follow(event, asks);
-              act = event;
-              // What a script wrote before this, without an event, is no answer to it.
-              if (answering && args.seen === count) giveBack(setBy(event));
-              if (asks && !(event.target as Element).matches(":read-write"))
-                answering = false;
-            },
-            { capture: true, signal },
-          );
+        on(
+          window,
+          ACTS,
+          (event) => {
+            const asks = ASKS.includes(event.type);
+            if (!event.isTrusted || act?.eventPhase) return;
+            follow(event, asks);
+            act = event;
+            // What a script wrote before this, without an event, is no answer to it.
+            if (answering && args.seen === count) giveBack(setBy(event));
+            if (asks && !(event.target as Element).matches(":read-write"))
+              answering = false;
+          },
+          true,
+        );
         // On the window, after the page's own handlers, which may set other fields.
-        for (const type of ["input", "change", "click"])
-          window.addEventListener(
-            type,
-            (event) => {
-              if (telling || !ours(event)) return;
-              const by = acting();
-              if (answering && !by && args.seen === count) giveBack();
-              if (!same(values(), last)) {
-                // Of what a page sets as it answers an act on a field, that field alone is
-                // set by hand. A tool of the page's own sets the field it sends the event
-                // from. Until the page's scripts have run, the rest is what they start on.
-                const hand = by && (setBy(by) || setBy(event));
-                if (loaded) answered(last, hand);
-                report(loaded ? "user" : "page", hand);
-              }
-            },
-            { signal },
-          );
+        on(window, ["input", "change", "click"], (event) => {
+          if (telling || !ours(event)) return;
+          const by = acting();
+          if (answering && !by && args.seen === count) giveBack();
+          if (!same(values(), last)) {
+            // Of what a page sets as it answers an act on a field, that field alone is
+            // set by hand. A tool of the page's own sets the field it sends the event
+            // from. Until the page's scripts have run, the rest is what they start on.
+            const hand = by && (setBy(by) || setBy(event));
+            if (loaded) answered(last, hand);
+            report(loaded ? "user" : "page", hand);
+          }
+        });
         yield* registered(() =>
           onPress((start) => {
             begin(start);
@@ -890,81 +896,70 @@ const reading = (
         };
         const leavesFocus = (event: Event) =>
           pressedFromPreview(event) || typedInOnKeyboard(event) !== null;
-        host.addEventListener(
-          "mousedown",
-          (event) => {
-            if (leavesFocus(event)) event.preventDefault();
-          },
-          { signal },
-        );
-        host.addEventListener(
-          "click",
-          (event) => {
-            const target = event.target as Element;
-            // Sending ends the typing. Enter in a setting clicks the button too, with no
-            // `detail`, and leaves the user there.
-            if (event.detail && sends(event)) typedInOnKeyboard(event)?.blur();
-            const control = target.closest("label")?.control;
-            if (
-              event.defaultPrevented ||
-              !control ||
-              target.closest("a, button, input") ||
-              !leavesFocus(event)
-            )
-              return;
-            // A label moves focus to its control as it presses it, and `click` doesn't.
-            event.preventDefault();
-            control.click();
-          },
-          { signal },
-        );
-        host.addEventListener(
-          "submit",
-          (event) => {
-            const form = event.target as HTMLFormElement;
-            const button = event.submitter as HTMLButtonElement | null;
-            if (!within(host, form)) return;
-            const method =
-              button?.getAttribute("formmethod") ?? form.getAttribute("method");
-            if (method?.toLowerCase() === "dialog") return;
-            event.preventDefault();
-            if (!button?.hasAttribute(SUBMIT_ATTR)) return;
-            if (!loaded) ran();
-            report("user");
-            const at = document.activeElement;
-            const entered = at instanceof HTMLInputElement && at.form === form;
-            const submitted = () =>
-              send(
-                Message.Submitted({
-                  button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
-                  entered,
-                  spoken: Object.fromEntries(
-                    ownIn<HTMLOutputElement>(host, "output[name]")
-                      .filter((output) => !output.form || output.form === form)
-                      .map((output) => [
-                        output.name,
-                        wordsOf(get, output, { format: "lines" }).trim(),
-                      ]),
-                  ),
-                }),
-              );
-            if (!Object.keys(args.aimed).length) return submitted();
-            // A key sent the form while the pointer rests on a preset, so the words sent
-            // with it may say what that preset would set. A task after the preview lets go
-            // of it, any page script that redraws from the attributes has done so too.
-            onceUnaimed = () => setTimeout(submitted);
-            send(Message.StoppedAiming());
-          },
-          { signal },
-        );
+        on(host, ["mousedown"], (event) => {
+          if (leavesFocus(event)) event.preventDefault();
+        });
+        on(host, ["click"], (event) => {
+          const target = event.target as Element;
+          // Sending ends the typing. Enter in a setting clicks the button too, with no
+          // `detail`, and leaves the user there.
+          if (event.detail && sends(event)) typedInOnKeyboard(event)?.blur();
+          const control = target.closest("label")?.control;
+          if (
+            event.defaultPrevented ||
+            !control ||
+            target.closest("a, button, input") ||
+            !leavesFocus(event)
+          )
+            return;
+          // A label moves focus to its control as it presses it, and `click` doesn't.
+          event.preventDefault();
+          control.click();
+        });
+        on(host, ["submit"], (event) => {
+          const form = event.target as HTMLFormElement;
+          const button = event.submitter as HTMLButtonElement | null;
+          if (!within(host, form)) return;
+          const method =
+            button?.getAttribute("formmethod") ?? form.getAttribute("method");
+          if (method?.toLowerCase() === "dialog") return;
+          event.preventDefault();
+          if (!button?.hasAttribute(SUBMIT_ATTR)) return;
+          if (!loaded) ran();
+          report("user");
+          const at = document.activeElement;
+          const entered = at instanceof HTMLInputElement && at.form === form;
+          const submitted = () =>
+            send(
+              Message.Submitted({
+                button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
+                entered,
+                spoken: Object.fromEntries(
+                  ownIn<HTMLOutputElement>(host, "output[name]")
+                    .filter((output) => !output.form || output.form === form)
+                    .map((output) => [
+                      output.name,
+                      wordsOf(get, output, { format: "lines" }).trim(),
+                    ]),
+                ),
+              }),
+            );
+          if (!Object.keys(args.aimed).length) return submitted();
+          // A key sent the form while the pointer rests on a preset, so the words sent
+          // with it may say what that preset would set. A task after the preview lets go
+          // of it, any page script that redraws from the attributes has done so too.
+          onceUnaimed = () => setTimeout(submitted);
+          send(Message.StoppedAiming());
+        });
         // A form with a field missing or wrong isn't sent, and the browser would say so in a
         // box of its own look, which no page can restyle. Leaf says it in a tooltip at the
         // first such field, until the user answers or leaves it. The browser fires `invalid`
         // at each such field for the press, and for a script's `checkValidity()` too, which
         // asks for no message.
         let pressed: "asks" | "told" | null = null;
-        window.addEventListener(
-          "click",
+        on(
+          window,
+          ["click"],
           ({ target }) => {
             const button = (target as Element).closest<HTMLButtonElement>(
               "button, input",
@@ -973,10 +968,11 @@ const reading = (
             pressed = "asks";
             setTimeout(() => (pressed = null));
           },
-          { capture: true, signal },
+          true,
         );
-        window.addEventListener(
-          "invalid",
+        on(
+          window,
+          ["invalid"],
           (event) => {
             const field = event.target as Control;
             if (!pressed || !forms().includes(field.form!)) return;
@@ -997,44 +993,31 @@ const reading = (
                 : field.validationMessage;
             send(Message.HeldBack({ held: { says, at } }));
           },
-          { capture: true, signal },
+          true,
         );
-        for (const type of ["input", "focusout"])
-          window.addEventListener(
-            type,
-            (event) => {
-              if (ours(event)) send(Message.HeldBack({ held: null }));
-            },
-            { signal },
-          );
-        host.addEventListener(
-          "reset",
-          (event) => {
-            const form = event.target as HTMLFormElement;
-            if (!within(host, form) || event.defaultPrevented) return;
-            // Leaf resets the form itself. The browser would do it once this event is over,
-            // telling no script, to what the markup says rather than what a script filled
-            // in as the page loaded, and would flatten the markup in an `<output>`.
-            event.preventDefault();
-            const fields = [...fieldsIn(host)].filter(
-              ([, all]) => all[0]!.form === form,
-            );
-            const held = new Set(fields.flatMap(([, all]) => all));
-            const moved = fields.flatMap(([name, all]) =>
-              write(all, startOf(name, all)),
-            );
-            // A tool of the page's own, which may write a field as it hears an input event,
-            // is put back in silence, as the browser would.
-            for (const each of elementsOf(form))
-              if (!held.has(each)) write([each], read(copies([each])));
-            // One that a script asks for as the page loads takes back nothing of the user's.
-            if (!loaded) return;
-            send(Message.WasReset({ form: forms().indexOf(form) }));
-            tell(moved);
-            report("user");
-          },
-          { signal },
-        );
+        on(window, ["input", "focusout"], (event) => {
+          if (ours(event)) send(Message.HeldBack({ held: null }));
+        });
+        on(host, ["reset"], (event) => {
+          const form = event.target as HTMLFormElement;
+          if (!within(host, form) || event.defaultPrevented) return;
+          // Leaf resets the form itself. The browser would do it once this event is over,
+          // telling no script, to what the markup says rather than what a script filled
+          // in as the page loaded, and would flatten the markup in an `<output>`.
+          event.preventDefault();
+          const fields = [...fieldsIn(host)].filter(([, all]) => all[0]!.form === form);
+          const held = new Set(fields.flatMap(([, all]) => all));
+          const moved = fields.flatMap(([name, all]) => write(all, startOf(name, all)));
+          // A tool of the page's own, which may write a field as it hears an input event,
+          // is put back in silence, as the browser would.
+          for (const each of elementsOf(form))
+            if (!held.has(each)) write([each], read(copies([each])));
+          // One that a script asks for as the page loads takes back nothing of the user's.
+          if (!loaded) return;
+          send(Message.WasReset({ form: forms().indexOf(form) }));
+          tell(moved);
+          report("user");
+        });
         // Once the page's scripts have run, what they left in a field the user hasn't set
         // is what it starts on. They then hear what the user has set, and have the last
         // word on what they work out from it.
@@ -1061,22 +1044,16 @@ const reading = (
           measure();
           check(host);
         };
-        document.addEventListener("lf-page-interface", () => queueMicrotask(ran), {
-          signal,
-        });
+        on(document, ["lf-page-interface"], () => queueMicrotask(ran));
         void afterPresentation(ran);
         // A widget drawn late may hold a field.
-        host.addEventListener(
-          "lf-layout",
-          (event) => {
-            if (event.target === host) return;
-            markSent();
-            if (same(values(), last)) return;
-            fill();
-            report("page");
-          },
-          { signal },
-        );
+        on(host, ["lf-layout"], (event) => {
+          if (event.target === host) return;
+          markSent();
+          if (same(values(), last)) return;
+          fill();
+          report("page");
+        });
       }
 
       yield* Stream.runForEach(changes, (next) =>

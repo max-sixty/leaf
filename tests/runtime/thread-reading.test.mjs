@@ -1586,7 +1586,11 @@ test("a held working message says at once that its work ended", async () => {
   const unsaid = holding(
     reading("On to it.", [ended, done], {}, [], running(null, null, "second")),
   );
-  assert.equal(unsaid?.working?.live, true, "it took the next message and said no line");
+  assert.equal(
+    unsaid?.working?.live,
+    true,
+    "it took the next message and said no line",
+  );
   assert.equal(unsaid?.working?.condition, null);
 });
 

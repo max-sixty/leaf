@@ -354,7 +354,7 @@ export function pageStatus(
       : state.publication
         ? ["Lost the connection — reconnecting", ""]
         : cutOff(get)
-          ? ["You’re offline", "This page catches up once you’re back online."]
+          ? ["You’re offline", "This page catches up once you’re back online.", sending]
           : LOOPBACK.has(location.hostname)
             ? [
                 `Page offline — ${agent} or your connection stopped`,

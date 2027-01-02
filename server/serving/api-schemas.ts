@@ -31,6 +31,7 @@ import {
   ServedLlmResponse,
   ServedMediaResponse,
   ServedRefusal,
+  ServedInterruptResponse,
   ServedSampleReleaseResponse,
   ServedSampleResponse,
   ServedStateOrDelta,
@@ -41,6 +42,11 @@ import {
 const AnyObject = Schema.Record(Schema.String, Schema.Unknown);
 
 // --- HTTP JSON request schemas ---
+
+const InterruptRequestSchema = Schema.Struct({
+  input: Schema.String,
+  turn: Schema.String,
+});
 
 const SamplePostSchema = Schema.Union([
   Schema.Struct({
@@ -129,6 +135,10 @@ export const API_ENDPOINTS = {
     response: ServedConnectionResponse,
   },
   "POST /api/llm": { request: LlmRequestSchema, response: ServedLlmResponse },
+  "POST /api/interrupt": {
+    request: InterruptRequestSchema,
+    response: ServedInterruptResponse,
+  },
   "POST /api/samples": { request: SamplePostSchema, response: ServedSampleResponse },
   "POST /api/samples/:segment/api/release": { response: ServedSampleReleaseResponse },
 } as const;
@@ -136,6 +146,7 @@ export const API_ENDPOINTS = {
 // --- JSON Schema projection for `browser/types/contract.ts` ---
 
 const API_REQUEST_SCHEMAS = {
+  InterruptRequest: InterruptRequestSchema,
   LlmRequest: LlmRequestSchema,
   ConnectionRequest: ConnectionRequestSchema,
   SaveFileRequest: SaveFilePayloadSchema,

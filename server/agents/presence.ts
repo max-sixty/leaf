@@ -236,12 +236,15 @@ export interface LiveFacts {
   readonly failure: string | null;
   readonly session_name: string | null;
   readonly input_wakes: boolean;
+  /** Whether Leaf can end the session's turn (`HarnessSpec.interrupts`): its hooks module
+   *  listens, which the pages follower's lease shows. */
+  readonly interruptible: boolean;
   /** Whether a process has the session open, so that a wake it couldn't take is sent
    *  again once one does. The page's server alone reads it. */
   readonly session_open: boolean;
 }
 
-/** What a page is served of `LiveFacts`. */
+/** What a page's reading takes of `LiveFacts`. */
 type ServedFacts = Omit<LiveFacts, "session_open">;
 
 export interface PagePresence extends Omit<PresenceReading, "live_turn">, ServedFacts {
@@ -332,6 +335,7 @@ export const presenceFingerprint = (facts: ServedFacts): string =>
       facts.failure,
       facts.session_name,
       facts.input_wakes,
+      facts.interruptible,
       facts.held,
     ]),
   ).slice(0, 8);
@@ -674,6 +678,12 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,
           input_wakes: !failed && (inputWakes || opening),
+          interruptible:
+            activeHarness !== null &&
+            harnesses.specFor(activeHarness.name).interrupts === true &&
+            (yield* leases.leaseSpeaksHere(
+              home.sessionLeasePath(activeHarness.session, "fork-lane"),
+            )),
           session_open: open,
         };
       });

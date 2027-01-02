@@ -334,7 +334,12 @@ export const DeliveryReadResultSchema = Schema.Struct({
   }),
 });
 
+const CompletionDo = Schema.Literals(["complete", "abort"]);
+/** What a completion request asks of the session (`instructions.ts`). */
+export type CompletionDo = typeof CompletionDo.Type;
+
 const CompletionRecordSchema = Schema.Struct({
+  do: CompletionDo,
   request: Schema.Record(Schema.String, Schema.Unknown),
   deadline: Schema.Finite,
   reply: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),

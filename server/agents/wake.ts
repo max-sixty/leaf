@@ -43,6 +43,7 @@ import { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
+import { Completions } from "./completions";
 import { Thread, type ThreadError } from "./thread";
 import { Delivery, quotedInput, reminded, wakeInputs } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -256,6 +257,9 @@ export interface WakeService {
     live: Pick<LiveFacts, "listening" | "live_turn"> & Partial<LiveFacts>,
   ) => Effect.Effect<boolean, WakeInfraError | ThreadError>;
   readonly noteWoken: (sessionId: string) => Effect.Effect<void, WakeInfraError>;
+  /** Whether the user's Interrupt on the page is under way. A wake waits for it, since the
+   *  harness can say that the turn is over before Leaf has recorded why. */
+  readonly stopping: (sessionId: string) => Effect.Effect<boolean>;
 }
 
 const withUpdatedBackoff = (
@@ -307,6 +311,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
     | Sessions
     | Harnesses
     | Claims
+    | Completions
     | Presence
     | Delivery
     | Thread
@@ -319,6 +324,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
+      const completions = yield* Completions;
       const presence = yield* Presence;
       const delivery = yield* Delivery;
       const thread = yield* Thread;
@@ -437,8 +443,10 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                 ? " The user acted on the page after you were stopped, and that counts as" +
                   " their next message here: a note that they have not written since the" +
                   " stop sees only what they type in the terminal."
-                : " The user is waiting on the page for your answer, whatever you were" +
-                  " stopped doing in the terminal.";
+                : " The user stopped your last turn after their latest message in the" +
+                  " terminal, so that request is over, even where it stands below this in" +
+                  " your context: do no more of it unless what they wrote here asks for it." +
+                  " They are waiting on the page for your answer.";
             }
             line += ` ${quoted}`;
           }
@@ -524,6 +532,12 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         return ended === null ? null : { ...ended, open };
       });
 
+      const stopping: WakeService["stopping"] = (sessionId) =>
+        completions.pending(sessionId).pipe(
+          Effect.map((asked) => asked.some((each) => each.do === "abort")),
+          Effect.orElseSucceed(() => false),
+        );
+
       const wakePage: WakeService["wakePage"] = Effect.fn("Wake.wakePage")(function* (
         txn,
         left,
@@ -531,6 +545,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         const holder = yield* holderNow(txn.pageDir);
         if (holder === null) return false;
         const sessionId = holder.claim.id;
+        if (yield* stopping(sessionId)) return false;
         const pageKey = pageKeyOfCanonical(txn.pageDir);
         const mark = turnEnding(holder.session);
         const nowInstant = yield* DateTime.now;
@@ -887,6 +902,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         wakeSession,
         wakeInterrupted,
         noteWoken,
+        stopping,
       });
     }),
   );

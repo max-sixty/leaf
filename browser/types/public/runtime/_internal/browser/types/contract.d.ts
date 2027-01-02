@@ -310,6 +310,7 @@ export type ServedWorkflow = {
     "delivered": boolean;
     "waits_on": {
         "call": string | null;
+        "turn": string | null;
     } | null;
     "ts": string | null;
     "delivery_seq": number | null;
@@ -348,6 +349,7 @@ export type ServedWorkflow = {
     "delivered": boolean;
     "waits_on": {
         "call": string | null;
+        "turn": string | null;
     } | null;
     "ts": string | null;
     "delivery_seq": number | null;

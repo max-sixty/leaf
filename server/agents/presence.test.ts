@@ -91,12 +91,16 @@ describe("agents/presence pure helpers", () => {
       failure: null,
       session_name: "Demo",
       input_wakes: true,
+      interruptible: false,
     };
     const held = { call: { tool: "Bash", purpose: "Push the branch" } };
-    const prints = [facts, { ...facts, listening: true }, { ...facts, held }].map(
-      presenceFingerprint,
-    );
-    assert.strictEqual(new Set(prints).size, 3);
+    const prints = [
+      facts,
+      { ...facts, listening: true },
+      { ...facts, held },
+      { ...facts, interruptible: true },
+    ].map(presenceFingerprint);
+    assert.strictEqual(new Set(prints).size, 4);
     assert.strictEqual(prints[0]!.length, 8);
   });
 });

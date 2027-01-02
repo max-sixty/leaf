@@ -26,6 +26,7 @@
  * | `light-fork` | `$.model.fork` (`lightFork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` |
  * | `spawn-fork` | `$.agent.spawn` with `subagentType: "fork"` (`spawnFork`), only in the permission modes that keep the fork's calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`) | once the fork ends, `answer`, its final text, or `failed`; `usage`, `elapsed_ms` |
  * | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
+ * | `abort` | `$.turn.abort` (Claude Code), on the turn whose `prompt` the request names | its `turn` and when it ended (`ended_at`), or why it stopped none (`failed`) |
  *
  * A report is a run of `leaf hook --fork` (`Hooks.cmdFork`). Its payload carries
  * `running`, the calls the main thread is running, each `{"tool", "input"}`, and one of
@@ -60,6 +61,7 @@ import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
 import MarkdownIt from "markdown-it";
 import { RefusedError } from "../platform/refusals";
 import { pluginRoot } from "../storage/files";
+import type { CompletionDo } from "./schemas";
 
 const md = new MarkdownIt();
 
@@ -83,7 +85,7 @@ export type ForkInstruction =
     }
   | {
       readonly id: string;
-      readonly do: "complete";
+      readonly do: CompletionDo;
       readonly request: Readonly<Record<string, unknown>>;
       readonly basis: Readonly<Record<string, unknown>>;
     };
@@ -103,9 +105,10 @@ export const completeInstruction = (
   id: string,
   request: Readonly<Record<string, unknown>>,
   basis: Readonly<Record<string, unknown>>,
+  does: CompletionDo = "complete",
 ): ForkInstruction => ({
   id,
-  do: "complete",
+  do: does,
   request,
   basis,
 });

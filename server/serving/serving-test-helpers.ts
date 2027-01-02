@@ -49,6 +49,7 @@ const noopWake: WakeNotifierService = {
   wakeRetryAt: () => Effect.succeed(null),
   nameAdmittedThread: () => Effect.void,
   titleUntitledThreads: () => Effect.succeed(false),
+  interrupt: () => Effect.succeed(false),
 };
 
 export const NoopWakeLayer = Layer.succeed(WakeNotifier, noopWake);

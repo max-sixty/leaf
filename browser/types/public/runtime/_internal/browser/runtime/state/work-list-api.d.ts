@@ -132,6 +132,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -175,6 +176,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -345,6 +347,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -388,6 +391,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -550,6 +554,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -593,6 +598,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -763,6 +769,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -806,6 +813,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -968,6 +976,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -1011,6 +1020,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -1181,6 +1191,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
@@ -1224,6 +1235,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly delivered: boolean;
             readonly waits_on: {
                 readonly call: string | null;
+                readonly turn: string | null;
             } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;

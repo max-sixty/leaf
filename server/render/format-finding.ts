@@ -304,6 +304,11 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (_at, v) => `widget examples could not be drawn: ${str(v, "error")}`,
   ),
   example: advice((at) => `${at} example: no worked example shows it`),
+  "example-without-data": advice(
+    (at, v) =>
+      `${at} example: this check drew it without data; give a value in` +
+      ` $data.contracts.${str(v, "contract")}.schema.examples`,
+  ),
   "press-threw": fails(
     GUARANTEES.works,
     (at, v) =>

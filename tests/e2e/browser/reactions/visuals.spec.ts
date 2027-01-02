@@ -769,7 +769,7 @@ test("visual proxies keep focus when one shadow host is repainted", async ({
           shadow: true,
           example: '<lf-staged id="example"><p>Words.</p></lf-staged>',
         },
-        "inner-shadow-staged",
+        "authored-shadow-stage",
       ),
     },
   );

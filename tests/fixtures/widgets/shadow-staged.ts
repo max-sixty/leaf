@@ -1,4 +1,5 @@
-/* A widget that moves its authored words into its own shadow root as it mounts. */
+/* A widget that moves its authored children into its own shadow root as it mounts, so a
+ * widget among them lives under a shadow host. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   type WidgetComponent,
@@ -8,15 +9,15 @@ import {
   mountShadowRoot,
 } from "/runtime/leaf.js";
 
-const Stage = Mount.make("test/GateStaged", { args: {} }, (host: HTMLElement) =>
+const Stage = Mount.make("test/ShadowStaged", { args: {} }, (host: HTMLElement) =>
   Effect.sync(() => {
-    mountShadowRoot(host, [...host.childNodes]);
+    if (!host.shadowRoot) mountShadowRoot(host, [...host.childNodes]);
     return Component.noop;
   }),
 );
 
 const Staged = Html.component({
-  name: "GateStaged",
+  name: "ShadowStaged",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
   message: Schema.Never,

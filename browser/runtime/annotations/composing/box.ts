@@ -27,7 +27,7 @@ import {
   Option,
   Scheduler,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { syncScheduler, unhandledRunner } from "../../base/effect-runtime.js";
 import {
@@ -616,7 +616,8 @@ const make = Effect.gen(function* () {
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
    *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun. */
+   *  the words its place showed when it was begun. On a whole widget, where every press
+   *  shares one draft, a press on something else it names gives its own. */
   const open = (
     to: Anchor | null,
     {
@@ -636,8 +637,11 @@ const make = Effect.gen(function* () {
     const draft = anchoredCommentBoxCtx(to);
     const kept = keptDraft(get, draft);
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
-    const anchor =
-      to && (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : shown(to));
+    const fresh = to && shown(to);
+    const then = begun?.shown;
+    const now = fresh?.shown?.label;
+    const keeps = then && (to?.item || to?.part || !now || then.label === now);
+    const anchor = fresh && { ...fresh, ...(keeps && { shown: then }) };
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;

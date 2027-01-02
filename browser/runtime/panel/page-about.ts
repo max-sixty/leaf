@@ -17,7 +17,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { inspectorAtom } from "../host/inspector.js";
 import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";

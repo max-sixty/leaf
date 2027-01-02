@@ -15,7 +15,7 @@ import {
   Layer,
   Schedule,
   Semaphore,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { deepFocus } from "../dom/focus-targets.js";

@@ -6,12 +6,11 @@
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
-import { Predicate, Schema } from "effect";
+import { Predicate } from "effect";
 import { shellJoin } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
-  StructuredFindingSchema,
   elementAt,
   findingToJson,
   formatFindingText,
@@ -19,11 +18,7 @@ import {
   formatSamplePrefix,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSite } from "../source/data";
-import {
-  GUARANTEES as REGISTRY_GUARANTEES,
-  admittedParts,
-  formatFindingsMessage,
-} from "../source/registry";
+import { GUARANTEES as REGISTRY_GUARANTEES, admittedParts } from "../source/registry";
 
 export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
@@ -1059,14 +1054,3 @@ export const withCheckSamples = (
     text: formatFindingText(said, finding.keeps),
   };
 };
-
-export class CheckRejectedError extends Schema.TaggedError<
-  CheckRejectedError,
-  { readonly brand: unique symbol }
->()("CheckRejectedError", {
-  findings: Schema.Array(StructuredFindingSchema),
-}) {
-  override get message(): string {
-    return formatFindingsMessage(this.findings);
-  }
-}

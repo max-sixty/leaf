@@ -1135,7 +1135,7 @@ export const pageSubject = (
 ):
   | { readonly kind: "thread" | "widget" | "element"; readonly id: string }
   | undefined => {
-  const doc = work.durable.document?.document;
+  const doc = work.durable.page?.document;
   const pageWidgets = new Set<string>(
     doc !== undefined
       ? [...doc.byId.entries()]

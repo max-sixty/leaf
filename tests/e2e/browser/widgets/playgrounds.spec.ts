@@ -2165,7 +2165,7 @@ test("a preset under the pointer or the keys shows the settings and the preview 
         (
           controls,
         ) => `<lf-group id="${controls}-q" label="Which tone?"><lf-playground id="${controls}" controls="${controls}"><form>
-<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button>
+<fieldset><button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button></fieldset>
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small <small>Fits a card</small></label><label><input type="radio" name="size" value="large"> Large <small>Fills a page</small></label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
@@ -2774,10 +2774,14 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     position: relative;
     display: block;
     overflow: hidden;
-    inline-size: 120px;
-    block-size: 54px;
+    inline-size: 80px;
+    block-size: 33px;
     border: 1px solid var(--lf-border);
+    text-align: center;
   }
+  /* As wide in every font, and nearly as wide as the tile. */
+  .tile-choice b { display: inline-block; inline-size: 50px; overflow: hidden; }
+  .shrunk-choice input { appearance: none; inline-size: 0; block-size: 0; margin: 0; }
   .tile-choice input {
     position: absolute;
     inset: 0;
@@ -2799,8 +2803,9 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     <fieldset>
       <legend>Tile radio</legend>
       <label id="tile-a" class="tile-choice"><input type="radio" name="tile" value="a" /><b>A</b></label>
-      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>B</b></label>
+      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>At once</b></label>
     </fieldset>
+    <label id="shrunk" class="shrunk-choice"><input type="radio" name="shrunk" value="a" checked />Shrunk</label>
     <button type="submit">Pick</button>
   </form>
 </lf-playground>`,
@@ -2864,6 +2869,9 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     else expect(g.beforeRadius).toBe("50%");
   }
 
+  // An input that page CSS shrinks out of sight still carries a mark the user can see.
+  expect((await badgeGeometry("#shrunk")).beforeSize).toBe(12);
+
   // Unchecking a sent checkbox leaves its empty box uncovered and drops the tick badge so
   // it never reads as still checked or floats a badge over neighboring rows.
   await page.locator("#flag-on").click();
@@ -2873,14 +2881,20 @@ test("plain choice sent marks track their input, stay together on hidden-input t
   expect(uncheckedFlag.afterContent).toBe("none");
 
   // Hidden position:absolute radio tile falls back inside its trailing top corner with
-  // ::before and ::after locked together, staying clear of the top-left label.
+  // ::before and ::after locked together, clear of words that nearly fill the tile.
   await page.locator("#tile-a").click();
   await rendered(page);
   const tile = await badgeGeometry("#tile-b");
-  expect(tile.beforeSize).toBeGreaterThanOrEqual(16);
+  const wordsEnd = await page
+    .locator("#tile-b")
+    .evaluate(
+      (label) =>
+        label.querySelector("b")!.getBoundingClientRect().right -
+        label.getBoundingClientRect().left,
+    );
   expectNear(tile.afterLeft, tile.beforeLeft, 1);
   expectNear(tile.afterTop, tile.beforeTop, 1);
-  expect(tile.beforeLeft).toBeGreaterThan(tile.labelWidth / 2);
+  expect(tile.beforeLeft).toBeGreaterThanOrEqual(wordsEnd);
   expect(tile.beforeLeft + tile.beforeSize).toBeLessThanOrEqual(tile.labelWidth);
   expect(tile.beforeTop).toBeGreaterThanOrEqual(0);
 });

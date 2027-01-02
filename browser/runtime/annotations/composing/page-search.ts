@@ -57,7 +57,12 @@ import {
 } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
+import {
+  holdsRange,
+  pageRange,
+  selectEnds,
+  selectionAtom,
+} from "../../dom/native-selection.js";
 import {
   pageModeHandBack,
   PageModes,
@@ -199,8 +204,8 @@ function matchShows(segments: Match) {
 }
 function selectionIs(segments: Match) {
   const selection = getSelection();
-  if (selection?.rangeCount !== 1 || selection.isCollapsed) return false;
-  const selected = selection.getRangeAt(0);
+  if (!holdsRange(selection)) return false;
+  const selected = pageRange(selection);
   const match = rangeOf(segments);
   return (
     selected.startContainer === match.startContainer &&

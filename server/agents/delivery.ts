@@ -958,7 +958,6 @@ export interface DeliveryService {
   readonly receivePassed: (
     txn: PageTransactionHandle,
     passed: ReadonlySet<string>,
-    received?: number,
   ) => Effect.Effect<void, DeliveryWriteError>;
   readonly awaitingAck: (
     pageDir: string,
@@ -992,10 +991,7 @@ export interface DeliveryService {
     },
     sessionId: string | null,
     confirm: boolean,
-    body: (
-      events: ReadonlyArray<EventRecord>,
-      through: number,
-    ) => Effect.Effect<A, E, R>,
+    body: (events: ReadonlyArray<EventRecord>) => Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | DeliveryRefusedError | DeliveryWriteError, R>;
   readonly receiveOne: (
     txn: PageTransactionHandle,
@@ -1411,8 +1407,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
       const receivePassed: DeliveryService["receivePassed"] = Effect.fn(
         "Delivery.receivePassed",
-      )(function* (txn, passed, received = txn.cursor) {
-        let through = Math.max(txn.cursor, received);
+      )(function* (txn, passed) {
+        let through = txn.cursor;
         const pending = new Set(unacknowledged(txn.events, through).map((e) => e.id));
         for (const event of txn.events) {
           if (passed.has(event.id)) {
@@ -1628,32 +1624,15 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const replaced =
             `the log of ${txn.pageDir} has been replaced since this delivery; ` +
             `\`${shellJoin("leaf", "page", "state", txn.pageDir)}\` lists the answers you owe there`;
-          const expected = new Map<number, string>();
-          for (const ev of batch.events) expected.set(ev.seq, ev.id);
-          const delivered = new Map<number, EventRecord>();
-          for (const ev of txn.events) delivered.set(ev.seq, ev);
-
-          if (expected.size === 0) {
-            return yield* new DeliveryRefusedError({
-              reason: replaced,
-            });
-          }
-          const matched: Array<EventRecord> = [];
-          let maxSeq = 0;
-          for (const [seq, id] of expected) {
-            const actual = delivered.get(seq);
-            if (actual === undefined || actual.id !== id) {
-              return yield* new DeliveryRefusedError({
-                reason: replaced,
-              });
-            }
-            matched.push(actual);
-            if (seq > maxSeq) maxSeq = seq;
+          const expected = new Map(batch.events.map(({ seq, id }) => [seq, id]));
+          const matched = txn.events.filter(({ seq, id }) => expected.get(seq) === id);
+          if (matched.length === 0 || matched.length !== expected.size) {
+            return yield* new DeliveryRefusedError({ reason: replaced });
           }
 
-          const result = yield* body(matched, maxSeq);
+          const result = yield* body(matched);
           if (confirm) {
-            yield* recordAck(txn, maxSeq);
+            yield* receivePassed(txn, new Set(expected.values()));
           }
           return result;
         });
@@ -1676,24 +1655,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           txn,
           { events: batchRefs },
           sessionId,
-          confirm && !reads,
-          (matchedEvents, through) =>
+          confirm,
+          (matchedEvents) =>
             Effect.gen(function* () {
-              let outBatch: DeliveryBatch | DeliveryBatchRecord = batch;
-              let eventsToPickup: ReadonlyArray<EventRecord> = matchedEvents;
-              if (reads) {
-                const liveBatch = yield* readBatch(txn, matchedEvents, {
-                  ownerSession: sessionId,
-                });
-                outBatch = liveBatch;
-                const readIds = new Set(
-                  liveBatch.events
-                    .map((e) => e["id"])
-                    .filter((id): id is string => typeof id === "string"),
-                );
-                const extra = txn.events.filter((e) => readIds.has(e.id));
-                eventsToPickup = [...matchedEvents, ...extra];
-              }
+              const outBatch = reads
+                ? yield* readBatch(txn, matchedEvents, { ownerSession: sessionId })
+                : batch;
 
               let turn: string | null = null;
               if (sessionId !== null) {
@@ -1719,15 +1686,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 }
                 turn = turnIdOf(observed);
               }
-              yield* recordPickup(txn, eventsToPickup, {
+              // A read also shows what has come since. An agent that reads an old delivery
+              // again may not look for that, so it is still handed over by itself.
+              yield* recordPickup(txn, matchedEvents, {
                 session: sessionId,
                 turn,
               });
-              if (reads) {
-                // One ack for the delivery and for what the read found beyond it.
-                const passed = new Set(eventsToPickup.map((e) => e.id));
-                yield* receivePassed(txn, passed, through);
-              }
               return outBatch;
             }),
         );

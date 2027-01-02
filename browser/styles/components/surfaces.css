@@ -803,14 +803,18 @@ summary {
     position: sticky;
     z-index: 1;
     inset-block-start: 0;
+    /* Short of the top of the field's focus ring, which shows where the head stands in
+       its own place, and past the ring's end, no further, which would scroll. */
     &::before {
       content: "";
       position: absolute;
       z-index: -1;
-      inset-block: -11px 0;
-      /* Past the field's focus ring at the end, and no further, which would scroll. */
+      inset-block: -11px 3px;
       inset-inline: -1rem -3px;
       background: var(--lf-msg-ground);
+    }
+    & .lf-msg-controls::before {
+      block-size: calc(var(--lf-msg-head-height) - 6px);
     }
   }
   &:focus-within {

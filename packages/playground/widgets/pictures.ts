@@ -248,7 +248,7 @@ const standing = ({ box, seen }: Look) => (hasArea(seen) ? seen : box);
 
 const wideOf = ({ left, right }: Box) => right - left;
 const tallOf = ({ top, bottom }: Box) => bottom - top;
-export const areaOf = (box: Box) => wideOf(box) * tallOf(box);
+const areaOf = (box: Box) => wideOf(box) * tallOf(box);
 
 /** What differs between the preview `now` and `then`, in the order of the page: each thing
  *  painted or worded otherwise, new, or gone. What one of these pushes along or stretches

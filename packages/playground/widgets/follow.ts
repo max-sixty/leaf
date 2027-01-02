@@ -7,8 +7,7 @@
 
 import { scrollIntoView } from "/runtime/leaf.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
-import { union } from "/runtime/lib/rect.js";
-import { areaOf, changesBetween, type Look, lookAt, MOST } from "./pictures.js";
+import { changesBetween, type Look, lookAt, MOST } from "./pictures.js";
 
 /** Follows what the user sets in `host`, until `signal`. */
 export const followChanges = (host: HTMLElement, signal: AbortSignal) => {
@@ -41,18 +40,14 @@ export const followChanges = (host: HTMLElement, signal: AbortSignal) => {
     const foot = deck()!.getBoundingClientRect().top;
     const showing = ({ top, bottom }: { top: number; bottom: number }) =>
       Math.min(bottom + corner, foot) - Math.max(top + corner, 0);
-    const [largest] = changes.toSorted((a, b) => areaOf(b.then) - areaOf(a.then));
-    if (!largest) return;
-    const all = union(changes.map(({ then }) => then))!;
-    // One shows, at least half as tall as the largest would.
-    const least = Math.min(largest.then.bottom - largest.then.top, foot) / 2;
-    if (changes.some(({ then }) => showing(then) >= least)) return;
-    // All of them where they fit, or else the largest, as the ⓘ's picture has it.
-    const fits = all.bottom - all.top <= foot;
+    const tall = ({ top, bottom }: { top: number; bottom: number }) => bottom - top;
+    const [most] = changes.toSorted((a, b) => tall(b.then) - tall(a.then));
+    // One shows, at least half as tall as the tallest would.
+    const enough = most && Math.min(tall(most.then), foot) / 2;
+    if (!enough || changes.some(({ then }) => showing(then) >= enough)) return;
     const range = document.createRange();
-    range.setStartBefore((fits ? changes[0]! : largest).node);
-    range.setEndAfter((fits ? changes.at(-1)! : largest).node);
-    scrollIntoView(range, { block: fits ? "nearest" : "start" });
+    range.selectNode(most.node);
+    scrollIntoView(range, { block: "start" });
     // No further than the settings stay at the window's foot.
     const past = innerHeight - deck()!.getBoundingClientRect().bottom;
     if (past > 0) window.scrollBy({ top: -past, behavior: "instant" });

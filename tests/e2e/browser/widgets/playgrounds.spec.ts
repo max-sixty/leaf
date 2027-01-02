@@ -547,6 +547,14 @@ test(
       })
       .toBe(true);
 
+    // The user is reading the larger, so the page stays, though the other is out of sight.
+    await scrollSettled(page);
+    const reading = await page.evaluate(() => scrollY);
+    await press("#foot");
+    await expect(page.locator("#by")).not.toHaveCSS("color", "rgb(0, 0, 255)");
+    await scrollSettled(page);
+    expect(await page.evaluate(() => scrollY)).toBe(reading);
+
     // Of what it makes larger and what that pushes along, the page goes to the first.
     await press("#tall");
     await expect

@@ -122,9 +122,9 @@
 }
 /* Every runtime mark on a box is drawn by the box itself, as its outline, as its border
    image beside a list marker or inside its edge, or by its last cell in a row a clip
-   meets (all below), so
-   it moves with the box through every scroll, transform and layout change in every engine
-   and passes under what the page stacks over the box as the box's own words do.
+   meets (all below), so it moves with the box through every scroll, transform and layout
+   change in every engine and passes under what the page stacks over the box as the box's
+   own words do.
 
    Tier 2 — About this (subordinate reference marks): open 1.5px brackets (`8px` lips on
    top and bottom, punched open by `clip-path: polygon(evenodd, ...)`), giving an
@@ -232,7 +232,7 @@
    filling a scroll area or a column at a board's edge, stands them one band inside, and
    reaches over no list marker beside it. Only while a mark shows, so the box's own
    outline keeps its place and a stamp left on a box no longer marked does nothing. */
-:where([data-lf-flush="inside"]):where(
+:where([data-lf-flush~="inside"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-proxied],
@@ -352,27 +352,40 @@
   }
   /* Inside the box the clip would cut the box's own ground with the band, and what is
      behind it would show from lip to lip as a pale line. So these brackets are a border
-     image on the box's edge, clear between its lips, where the aim's veil, which starts
-     inside any border, goes on. The image takes the place of the box's border while the
-     mark shows, and the box's contents paint over it. A picture's contents always cover
-     its edge, and CSS draws no such image on a table's parts, so those keep the outline
-     whole. */
-  &:where([data-lf-flush="inside"]) {
+     image on the box's edge, clear between its lips, which takes the place of the box's
+     border while the mark shows. The aim's veil starts inside a border, so there the
+     image carries it on between the lips. The box's contents paint over the image, a
+     picture's always, and CSS draws none on a table's parts, so those keep the outline
+     whole, as does a box that wears the ring of a control focused in it. */
+  &:where([data-lf-flush~="inside"]) {
     clip-path: none;
     &:where(
-      :not(table, thead, tbody, tfoot, tr, th, td, img, video, canvas, iframe, svg)
+      :not(
+        table,
+        thead,
+        tbody,
+        tfoot,
+        tr,
+        th,
+        td,
+        img,
+        video,
+        canvas,
+        iframe,
+        svg,
+        :has(:focus-visible, leaf-text:focus)
+      )
     ) {
-      --lf-band-between: #0000;
       outline-style: none !important;
       border-image: linear-gradient(
           to right,
           var(--lf-band-ink) 8px,
-          var(--lf-band-between) 8px calc(100% - 8px),
+          var(--lf-band-between, #0000) 8px calc(100% - 8px),
           var(--lf-band-ink) calc(100% - 8px)
         )
         1 / var(--lf-band-w) !important;
     }
-    &:where([data-lf-aimed]) {
+    &:where([data-lf-aimed][data-lf-flush~="bordered"]) {
       --lf-band-between: var(--lf-mark);
     }
   }
@@ -404,7 +417,6 @@
   clip-path: none;
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
-  --lf-band-between: var(--lf-ok);
   --lf-band-over: 0px;
 }
 /* A forced palette draws marks in its highlight, keeping Tier 1 (closed 2px) distinct from
@@ -437,7 +449,7 @@
    theme's does. Drawn inside the row, the outline's brackets would have their clip cut
    a strip out of it, so the row's last cell draws them instead, over the whole row. A
    row's own pseudo-element would add a column, and authors label cells by `::before`. */
-:where(tr[data-lf-flush="inside"]):where(
+:where(tr[data-lf-flush~="inside"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-mark]:not([data-lf-mark="focus"])

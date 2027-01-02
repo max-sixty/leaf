@@ -998,19 +998,22 @@ export function readMarkRoom(boxes: Element[]) {
 }
 // Where the marks on `box` stand when they have no room at the gap its kind gives them,
 // or null where they have: `inside` its edge where its kind stands them there or a clip
-// would cut them (`clipsMarks`), or on its edge where they would cover the box before or after it (`neighborWithin`), as
-// between rows. Words that start at the box's edge, with no padding or frame between,
-// would touch marks standing on it, so there (`words`) the marks keep their gap at the
-// sides, where no neighbor stands. The start side says it for both, since words line up
-// at the start and end anywhere.
+// would cut them (`clipsMarks`), or on its edge where they would cover the box before or
+// after it (`neighborWithin`), as between rows. Words that start at the box's edge, with
+// no padding or frame between, would touch marks standing on it, so there (`words`) the
+// marks keep their gap at the sides, where no neighbor stands. The start side says it
+// for both, since words line up at the start and end anywhere. `inside bordered` tells the
+// brackets that the aim's veil stops short of the box's edge, at its border.
 function flushAt(box: Element, clips: ClipCache) {
   const room = bandRoom(box);
-  if (room <= 0) return "inside";
   const scale = scaleOf(box);
   const marked = markedOf(box, room, scale);
-  if (clipsMarks(box, marked, scale, clips)) return "inside";
   const style = getComputedStyle(box);
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
+  if (room <= 0 || clipsMarks(box, marked, scale, clips))
+    return px("border-top-width") + px("border-bottom-width") > 0
+      ? "inside bordered"
+      : "inside";
   // An inline box stands among its line's words, and a kind that stands marks on the
   // edge has no gap to give up.
   if (style.display.startsWith("inline") || px("--lf-kind-gap") <= 0) return null;

@@ -403,12 +403,15 @@ leaf-composition-field,
     /* The fade's room, taken back, so the field reads the words against the same box. */
     margin-inline-start: -1em;
     padding-inline-start: 1em;
-    background: linear-gradient(to right, transparent, var(--lf-field-ground) 1em);
+    background: linear-gradient(to right, transparent, var(--lf-field-ground) 0.5em);
     &:focus-visible {
       margin-inline-start: 0;
       padding-inline-start: 0;
       background: var(--lf-field-ground);
-      box-shadow: 0 0 0 var(--lf-focus-ring-gap) var(--lf-field-ground);
+      /* Inside its ring, and over the words in the corner, where Send stays hidden. */
+      box-shadow:
+        0 0 0 var(--lf-focus-ring-gap) var(--lf-field-ground),
+        var(--lf-compose-corner) 0 var(--lf-field-ground);
     }
   }
   .lf-compose-field:not([data-lf-send-pointed])

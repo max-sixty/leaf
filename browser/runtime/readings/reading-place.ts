@@ -45,6 +45,11 @@
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
  *   that replaces one of its boxes takes the offset back too.
  *
+ * Across a revision, the line is the one under the pointer where that named the user's
+ * place last, or the one that the surface they are on is about, rather than the one at the
+ * edge (`capturePlace`, `aimed`). A revision can fold what stands at either, and opens only
+ * what holds the one place it keeps (`foldedPassage`).
+ *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
  * the user to it. The live nodes in one are held weakly, so a revision that replaces them
  * leaves the line or the section to stand for them, as does writing the place to history. A
@@ -85,7 +90,7 @@ import {
   skipped,
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
-import { inUi, inChrome } from "../base/ui-marks.js";
+import { inUi, inChrome, isAuthoredNode } from "../base/ui-marks.js";
 import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
@@ -133,7 +138,7 @@ import { scrollIntoView } from "./landing-scroll.js";
 import { sameControl } from "./control-name.js";
 import { subjectOf } from "./off-flow.js";
 import { scrollChainOf, scrollersOf } from "./scroll-containers.js";
-import { pointerAt } from "../base/pointer.js";
+import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import type { BlockRun, Segment } from "./passages.js";
 import type { ReadingRegion } from "./reading-regions.js";
 import type { Box } from "../base/box.js";
@@ -162,6 +167,7 @@ export type ReadingPlace = Partial<Anchor> & {
   [DRAWN_PLACE]?: LiveCut;
   [LINE_BLOCKS]?: (LiveCut | null)[];
   [REGION_BAND]?: number;
+  [AIMED]?: true;
 };
 // Where the landing edge stands in a box: `through` its height, and `below` its top.
 type Cut = { through: number; below: number };
@@ -206,6 +212,8 @@ const LINE_BLOCKS = Symbol("live blocks of the line");
 // Where a region's landing band stood in the window, so the words or the control that the
 // box around the region takes over from it keep their place there.
 const REGION_BAND = Symbol("band of the region in the window");
+// Set where the user pointed at the line, or the surface they are on is about it.
+const AIMED = Symbol("line the user aimed at");
 const drawnPlace = (place: LiveCut | null | undefined) => {
   const node = place?.node.deref();
   if (!place || !node?.isConnected || !drawsText(node)) return null;
@@ -743,7 +751,25 @@ function paneAbove(box: Element, x: number, edge: number, foot: number) {
   }
   return first;
 }
-export function capturePlace(region: ReadingRegion | null = null): ReadingPlace | null {
+// The top of the line in a column that stands at `y` or is the last above it.
+function lineOver(
+  column: Column,
+  edge: number,
+  y: number,
+  reads: (block: Element) => boolean,
+) {
+  let top = edge;
+  for (const { box } of linesDown(column, edge, false, reads)) {
+    if (box.top > y) break;
+    top = Math.max(top, box.top);
+  }
+  return top;
+}
+
+export function capturePlace(
+  region: ReadingRegion | null = null,
+  { aimed = false }: { aimed?: boolean } = {},
+): ReadingPlace | null {
   const box = region ? effectiveScroller(region) : pageScroller;
   // Places are measured from the top of the box's landing band, below whatever covers
   // its top edge (the window's head room), so a region handed from the page to its own body
@@ -805,9 +831,21 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     let foot = Infinity;
     const reads = (block: Element) =>
       !scrollsAlone(block, box) && !closestAcross(block, NAVIGATION);
+    const aim = !aimed
+      ? null
+      : about
+        ? placeBox(about).top
+        : recentPlaceInput() === "pointer" && column.own !== null
+          ? pointerRestsAt().y
+          : null;
+    const from =
+      aim !== null && aim >= boxTop && aim < column.bottom
+        ? lineOver(column, boxTop, aim, reads)
+        : boxTop;
+    if (from > boxTop) view[AIMED] = true;
     for (const { block, segments, box: line } of linesDown(
       column,
-      boxTop,
+      from,
       false,
       reads,
     )) {
@@ -823,6 +861,9 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       // them. So the place stands on the first line down the column that names one copy,
       // and on the line at the edge, with its context, only where none on screen does.
       if (!namesOneCopy(quoted.anchor)) continue;
+      // Nor does a widget's own line, as a diff's count of hidden lines, find the widget's
+      // words again once a revision folds it, so an aim at one takes a line that does.
+      if (aimed && !quoted.anchor.item && !isAuthoredNode(segments[0]!.node)) continue;
       landmark = quoted;
       break;
     }
@@ -866,7 +907,9 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     // What the edge cuts in the reader's column is what they see there, ahead of the line
     // below it, which stands for it where the node is gone.
     const x = column.xs[0] as number;
-    const drawing = drawnAt(column, box, x, boxTop) ?? paneAbove(box, x, boxTop, foot);
+    const drawing = view[AIMED]
+      ? null
+      : (drawnAt(column, box, x, boxTop) ?? paneAbove(box, x, boxTop, foot));
     if (drawing) {
       const { box: node, ...cut } = drawing;
       named = node;
@@ -877,6 +920,21 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   if (focusedRecord && (!holdsNamed || (about && focusedRecord.top >= 0)))
     view[FOCUSED_PLACE] = focusedRecord;
   return view;
+}
+
+/** What a revision folded of the words a place names, for its caller to open: the element
+ *  holding them, or the widget to ask for them where it draws them only once asked. Null
+ *  where the page shows them or has them no more, and for a page the user left at its top
+ *  without aiming at anything, as a second tab is. */
+export function foldedPassage(view: ReadingPlace) {
+  if (!view.quote || (view.start && !view[AIMED])) return null;
+  if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE]) || drawnQuote(view).length)
+    return null;
+  const anchor = { ...view, quote: view.quote };
+  const [words] = targetSegments(resolveAnchor(anchor));
+  if (words) return { words: renderedParent(words.node) };
+  const widget = view.item ? elementOf(view) : null;
+  return widget && { widget, anchor: { ...anchor, element: view.element ?? null } };
 }
 
 // The quote's words where the page draws every one of them, else none.

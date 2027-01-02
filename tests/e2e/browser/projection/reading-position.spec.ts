@@ -969,6 +969,98 @@ for (const withHeading of [true, false]) {
   });
 }
 
+const REVIEWED_LINES = Array.from({ length: 60 }, (_, i) => `+line_${i} = ${i}`);
+const reviewedDiff = (attrs = "") =>
+  `<lf-diff id="reviewed"${attrs}><pre>\ndiff --git a/app.py b/app.py\n--- a/app.py\n` +
+  `+++ b/app.py\n@@ -0,0 +1,60 @@\n${REVIEWED_LINES.join("\n")}\n</pre></lf-diff>`;
+const reviewedWords = Array.from(
+  { length: 40 },
+  (_, i) => `<p id="finding-${i}">Finding ${i} names a fault the review found.</p>`,
+).join("");
+
+const roundTwo = `<h2>What changed</h2>${Array.from(
+  { length: 12 },
+  (_, i) => `<p>Result ${i} of the second round.</p>`,
+).join("")}`;
+const review = (body: string) => leafPage("Review", `<h1 id="t">Review</h1>${body}`);
+const FIRST_REVIEW = "<details id='first'><summary>The first review</summary>";
+
+for (const { name, was, now, line } of [
+  {
+    name: "prose put in a closed section",
+    was: reviewedWords,
+    now: `${roundTwo}${FIRST_REVIEW}${reviewedWords}</details>`,
+    line: "Finding 20 names",
+  },
+  {
+    name: "a diff put in a closed section",
+    was: reviewedDiff(),
+    now: `${roundTwo}${FIRST_REVIEW}${reviewedDiff()}</details>`,
+    line: "line_30 = 30",
+  },
+  {
+    name: "a diff moved and folded to its files",
+    was: `<section id="latest"><h2>Latest</h2>${reviewedDiff()}</section>`,
+    now: `${roundTwo}<section id="before"><h2>Before</h2>${reviewedDiff(" collapsed")}</section>`,
+    line: "line_30 = 30",
+  },
+  {
+    name: "a diff below an introduction that stays",
+    was: `<p id="intro">What the author says the change does.</p>${reviewedDiff()}`,
+    now:
+      `<p id="intro">What the author says the change does.</p>${roundTwo}` +
+      `${FIRST_REVIEW}${reviewedDiff()}</details>`,
+    line: "line_8 = 8",
+  },
+])
+  test(
+    `a revision that folds the line under the pointer opens it in place (${name})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(review(`${was}<div style="height: 900px"></div>`));
+      await openPage(page, served.baseUrl);
+      await resized(page, 1000, 800);
+      const read = page.getByText(line).first();
+      await read.evaluate((at) => {
+        const intro = document.getElementById("intro");
+        if (intro) intro.scrollIntoView({ block: "start" });
+        else at.scrollIntoView({ block: "center" });
+      });
+      await scrollSettled(page);
+      const before = (await read.boundingBox())!;
+      await page.mouse.move(before.x + 20, before.y + before.height / 2);
+
+      await served.publish(
+        2,
+        review(`${now}<div style="height: 900px"></div>`),
+        "open on the second round",
+      );
+      await waitForRevision(page, 2);
+      await expect(read).toBeVisible();
+      await expect
+        .poll(async () => Math.abs((await read.boundingBox())!.y - before.y))
+        .toBeLessThanOrEqual(4);
+    },
+  );
+
+test(
+  "a revision leaves a fold closed in a tab nobody has read",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(review(reviewedDiff()));
+    await openPage(page, served.baseUrl);
+    await served.publish(
+      2,
+      review(`${roundTwo}${FIRST_REVIEW}${reviewedDiff()}</details>`),
+      "open on the second round",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    await expect(page.locator("#first")).not.toHaveAttribute("open");
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  },
+);
+
 test("question repaints keep the scrolled Questions view reading across resize", async ({
   page,
   serve,

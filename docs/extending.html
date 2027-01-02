@@ -727,11 +727,12 @@ leaf package check packages/signoff --render</code></pre>
               >. Its entries move by dragging and by keyboard.
             </p>
             <p id="record-empty">
-              Any use of the verb that <code>question</code> names answers the question.
-              Where picking nothing is a valid answer, draw a button that records an
-              empty list. To let the user take an answer back to nothing, record
-              <code>{ value: null }</code>, and the question asks again, with
-              <code>action</code> set and <code>value</code> <code>null</code>.
+              Any use of the verb that <code>question</code> names answers the question,
+              unless it records <code>null</code>. Where picking nothing is a valid
+              answer, draw a button that records an empty list. To let the user take an
+              answer back to nothing, record <code>{ value: null }</code>, and the
+              question asks again, with <code>action</code> set and <code>value</code>
+              <code>null</code>.
             </p>
             <p id="record-done">
               To wait until the user presses Done, record what they pick with another
@@ -899,8 +900,7 @@ h3 {
               <code>color-scheme: light dark</code> and the <code>body</code>’s
               background, color and font. <code>theme.css</code> styles what the page’s
               author wrote. To change how a widget looks, use
-              <code>overrides.css</code> (<a
-                href="#styles-stylesheet-roles"
+              <code>overrides.css</code> (<a href="#styles-stylesheet-roles"
                 >Stylesheets</a
               >).
             </p>

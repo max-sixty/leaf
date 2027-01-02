@@ -1,18 +1,17 @@
 # Extending Leaf
 
 Start from `leaf package init PACKAGE --widget TAG`, which makes a widget that works, and
-change it. A widget that only one page uses needs no package: its declaration goes in
+change it. A widget for one page needs no package: its declaration goes in
 the page's `page/registry.json`, its module in `page/widgets/<tag>.js` (or `.ts`) and its
 CSS in the page's own stylesheet. This guide holds what neither the starting widget nor a
 check tells you. The rest is under `leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
-- **Runtime API** (`/runtime/leaf.js`): widgets, Commands, reactive atoms, page readings,
-  DOM helpers, and threads (`browser/runtime/leaf.ts`,
+- **Runtime API** (`/runtime/leaf.js`): `browser/runtime/leaf.ts`,
   `browser/runtime/host/leaf-services.ts`, `browser/runtime/annotations/thread-widgets.ts`,
-  and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for optional named metadata
-  exports `says`, `itemLabel`, `standIn`, `select`).
+  and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for what a module may
+  export beside its widget.
 - **Effect UI** (`/vendor/effect-ui.js`): `browser/types/public/deps/effect/dist/ui/`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
@@ -34,14 +33,12 @@ check tells you. The rest is under `leaf --root`:
   `import type { DataFileList } from "../registry.js"`. Where another package declares
   the contract, add `--with OTHER`, that package's name or a path such as `./other`. That
   copies the type, so run it again when the other package changes.
-  An import with no types, such as one by URL, is `any`: for a library in your package's
-  `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`.
+  For a library in `vendor/` to be checked too, import it as `../vendor/lib.js` beside a
+  `lib.d.ts`.
 
-Of Leaf's own files, import only the modules that `$public-modules` in
-`browser/runtime/kernel-registry.json` lists, and the names a bundled package's
-instructions tell you to import, such as `motion`'s `MotionClock`. Anything else, such as
-another name in a bundled package's widget module, can change or go in any Leaf update,
-and a check may not report the import.
+From a bundled package's widget module, import only the names its instructions tell you
+to, such as `motion`'s `MotionClock`. Another can change or go in any Leaf update, and no
+check reports the import.
 
 ## Interface goals
 
@@ -94,10 +91,9 @@ flags after edits. Later tag declarations replace earlier ones whole; `$` maps (
 
 ### Declaring a widget
 
-A declaration needs a `description`. Give it an `example` as well, for the check below
-to draw. Give the schema of each contract it reads `examples`: the check draws it with
-the first. A widget that only frames what the author wrote needs only its declaration
-and CSS.
+Give a declaration an `example`, for the check below to draw, and the schema of each
+contract it reads `examples`, since the check draws it with the first. A widget that only
+frames what the author wrote needs only its declaration and CSS.
 
 ### Checking before handoff
 
@@ -105,8 +101,7 @@ and CSS.
 it refuses what the presses record. So try whatever appears only after an answer with
 `leaf page try`, on a page that uses the widget. Its script can fetch `/api/events` to
 test what wakes the agent: the event of an act that answers the question has
-`attention: true`, and that of a mark before it `attention: false`. Fix the check's
-`css-` and `js-` warnings too.
+`attention: true`, and that of a mark before it `attention: false`.
 
 ## Widget components and lifecycle
 
@@ -118,7 +113,7 @@ attribute as `h.props.attrs.NAME`, and the text of a tag whose `content` is `dat
 
 ### Connection and Effect lifetimes
 
-Checks can miss these mistakes:
+No check reports these mistakes:
 
 - **Draw the author's children.** What the author wrote inside the tag is in
   `h.props.children`, and what the view doesn't draw with `renderSource` vanishes. A
@@ -126,25 +121,17 @@ Checks can miss these mistakes:
   `data-lf-authored` element, and style your own headings and tables there.
 - **Guard on `h.props.readonly`**, which is true where a page quotes the widget as an
   example. Its buttons would look live there and record nothing.
-- **Give lengths as strings with units** in `.style({ marginTop: "1rem" })`. A bare
-  number is dropped.
 - **Set a field's words with `.value(words)`.** `.attr("value", …)` sets no `textarea`,
   nor a field that the user has typed in.
 - **Draw SVG text with `h.svgText`.** `h.text` makes a text node, which SVG doesn't
   show.
-- **Give `children` flat lists**, as `rows.flatMap((row) => [term(row), words(row)])`.
-  `renderSource` gives a list for `h.props.children`.
-- **Read `$.props` before the first step in `update`.** `$.evolve(…)` and `$.run(…)`
-  return the next step, which has no `props`.
-- **Read what a handler gets, not a browser event**: `.on("input", ({ value }) => …)`.
-  One that throws fails the widget, and loses typed words that no draft holds.
 
 Put listeners, observers, timers and libraries in a `Mount` (`lf-worktree.ts`), which
 cleans up after them, and work that a message starts in a `Command` (`lf-gloss.ts`). The
-Effect of either returns a message or `Component.noop`: one that returns nothing fails the
-widget. Draw a custom element with `Html.customElement({ tag })`. Place `Tell(h, { key, props: { busy: true } })` while something is still loading (one
-keyed `Tell` per independent hold), which the page then waits for, and
-`Tell(h, { props: { failure: { reason } } })` (with optional `source` text) while the
+Effect of either returns a message or `Component.noop`. Draw a custom element with
+`Html.customElement({ tag })`. Place `Tell(h, { key, props: { busy: true } })` while
+something is still loading (one keyed `Tell` per independent hold), which the page then
+waits for, and `Tell(h, { props: { failure: { reason } } })` (with optional `source` text) while the
 widget can't draw what it was given: Leaf then shows the reason beside the drawing and
 tells the agent. For a failure that leaves the drawing whole, tell the agent with
 `reportFailure` from `/runtime/lib/failure.js`, giving it a drawn element and the error.
@@ -180,39 +167,31 @@ rest in the tab.
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source or another widget's output             |
 | How far a moment or a day is from now    | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
-With no signal, an action waits in the open page until the signal is back. If the tab
-closes first, the page's next opening sends it where its verb is quiet, and otherwise
-tells the user it wasn't sent.
-
 A press that a verb recorded goes on covering what you later write in the markup, so keep
 what you both change, such as a map's tiles, in a bound file.
 `boundFile(get, binding).run`, read in a `UiAtom`, changes each time the file is written.
 Then issue `ReadFile.make({ binding })`, which gives `{ text, revision }`.
 `SaveFile.make({ binding, revision, text })` gives the same or, where the file has changed
 since that `revision`, writes nothing and gives `{ refused, current }`: make the user's
-change again in `current.text` and save that. Leaf doesn't record a save or tell you of it, so
-keep what isn't saved yet in `Kept`, and give the widget its own Undo. Keep that Undo's
+change again in `current.text` and save that. Leaf neither records a save nor tells you of
+it, so keep unsaved changes in `Kept`, and give the widget its own Undo. Keep that Undo's
 `Mod+z` row when it has nothing to take back, or the press takes back the user's last
-comment or answer instead.
+comment or answer.
 
 Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`. For state
 that drives `view` directly, list the atom under `reads` with
 `select: (_model, props) => props`, read `h.reads` in `view` and `$.reads` in `update`,
-and write it with `$.run(MyAtom.set($.props, next))`. When `Model` owns live state (such
-as playback position or an edit buffer) and writes back to `Kept` only on commit, read its
-initial value once in `init` with `MyAtom.read(props)` instead of subscribing in `reads`.
-Widgets with an `id` persist across reloads for as long as the browser tab is open;
-unnamed widgets keep the value in memory without sharing it. An open `<details>` needs
-only a `data-lf-open-key` that names it and an `id` on the widget, and is not kept where
-it has a `name`.
+and write it with `$.run(MyAtom.set($.props, next))`. Where `Model` owns the live value and
+writes it to `Kept` only on commit, read it once in `init` with `MyAtom.read(props)`. An
+open `<details>` needs only a `data-lf-open-key` that names it, and no `name`. Neither
+outlasts a reload unless the widget has an `id`.
 
 For other words that time changes, read `Clock` under `reads`.
 
 ### Coordination and server commands
 
-Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. Report declared
-outputs on `Leaf` (`report: (model, props) => ({ outputs: { ... } })`), or from `view`
-with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. Give an input both
+Widgets on one page pass values by `outputs` and `inputs`, bound by `id` (`$keys`). Report
+an output with `Tell` in `view` when its value depends on `h.reads`. Give an input both
 `"source": "source"` and `"reference": "for"`, as `lf-metric` does, unless only one of the
 agent's data and another widget could supply it.
 
@@ -221,24 +200,11 @@ and a height chart share a place on a walk, one widget owns it. The owner publis
 value and takes a command that changes it, which the contract's `producer` instructions
 name. Each of the others draws the value it reads through `for`, and on the user's press
 or drag asks the owner with `Invoke.make({ to, command: "--name", value })`, where `to` is
-the owner's id. An action that the owner records is named in Undo by the `label` you add.
-
-A button asks the same with `commandfor` and `command="--name"`. Nothing checks that the
-widget handles the name. Leaf delivers either as
-`{ _tag: "Invoke", id, command, value, label }` through the owner's `Leaf`:
-
-```js
-reads: {
-  leaf: {
-    provider: Leaf,
-    optional: true,
-    onChange: (ask) =>
-      ask?._tag === "Invoke"
-        ? Msg.Invoked({ command: ask.command, value: ask.value, label: ask.label })
-        : undefined,
-  },
-},
-```
+the owner's id and an added `label` names the change in Undo. A button asks the same with
+`commandfor` and `command="--name"`. The owner hears either as
+`{ _tag: "Invoke", id, command, value, label }` in the `onChange` of its `Leaf`, read as in
+[`extending-verbs.md`](extending-verbs.md), "Places drawn on demand". Nothing checks that
+it handles the name.
 
 A widget and those inside it share state by Effect UI's `shares` and `reads`. What any
 widget on the page may read, wherever it stands, is a `UiAtom`, as Leaf's `Work` is:
@@ -246,11 +212,9 @@ widget on the page may read, wherever it stands, is a `UiAtom`, as Leaf's `Work`
 stream once in a tab, however many widgets read it. For either, the reader imports the key
 from the module that exports it, as `./<tag>.js` in the same package and
 `/widgets/<tag>.js` in another, and names it as a `provider` under `reads`. Another
-package's key comes untyped, and `package check` refuses a `.ts` component that reads it
-so, so give it its type first, as in
+package's key comes untyped, which the check refuses, so give it its type first, as in
 `const Filter: Component.SharedKey<"Filter", readonly string[] | null> = FilterShare;`,
 or `UiAtom.Shared<name, value>` for a `UiAtom`.
-Each widget records only its own verbs.
 
 ## Reading the page and content helpers
 
@@ -278,16 +242,11 @@ before the widget's `reads` are bound.
   `composing`, `commentable`).
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
   `readWork` then returns other fields, which `place.ts` lists too.
-- **Other live pages**: `LivePages` is a `UiAtom` whose value is
-  `null` until read, and subscribing to it under `reads` (or via `get(LivePages.atom)`)
-  asks the page's stream for the list. `ServedLivePage` in `browser/types/contract.ts` lists
-  what each page holds. To link to an item, set the URL's fragment to its `target`, or
-  to `thread=<id>`. Keep its query, which holds the key that opens the
-  page. A question whose `offer` isn't `null` can be answered from here:
-  `AnswerQuestion.make({ page, question, choice, reading })`
-  takes the page's `page_key`, the question's `id`, the `id` of one of the offer's
-  `choices` (or `null` to take the answer back) and the offer's `reading`. That page
-  records it as a press there. If it refuses, the Command fails with words to show.
+- **Other live pages**: `LivePages`, a `UiAtom` that is `null` until the list arrives
+  (`ServedLivePage` in `browser/types/contract.ts`). To link to an item, set the URL's
+  fragment to its `target`, or to `thread=<id>`, and keep its query, which holds the key
+  that opens the page. `AnswerQuestion` answers a question whose `offer` isn't `null`;
+  its `page` is the page's `page_key`.
 
 When incoming updates to a live reading or bound input would shift what the user is
 reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. It emits
@@ -297,14 +256,15 @@ reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. 
 Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments, search and print unless the
-element has `data-lf-said`, as a name the user presses to open it needs.
+element has `data-lf-said`. Give it to a name the user presses to open, and to the answer
+they picked, or paper shows the question alone.
 
 ## Keyboard commands, focus, and input
 
 ### Commands and keyboard routes
 
 Declare keys with `withKeys(h, { title, rows }, (keys) => view)`, so Leaf lists them and
-resolves clashes. Each row has an `id` such as `signoff.next`, `title`, `keys` in
+resolves clashes. Each row has an `id` such as `signoff.next`, `keys` in
 `KeyboardEvent.key`'s names (`"ArrowLeft"`, `" "`), the `message` the matching button
 sends, and `when: false` while that button is disabled. Put `keys.scope(element)`
 on the part where they work, or `at: "host"` beside `rows` for the whole widget, and
@@ -313,10 +273,11 @@ it, so a ready-made answer's digit works before the field opens: where `b` puts 
 in a reason's field to type, `1` gives the first ready reason in place of `b`. A field
 also keeps Enter, editing keys and `Mod+s` from the scopes around it, so for those put
 the scope on the field.
-`keys.badge(element, id)` shows the key. A drawing with many parts to press is one Tab
-stop: give the part the user is on `tabindex` 0 and the rest -1, and move between them with
-rows for the arrow keys. For a field a library makes in a Mount, set
+`keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
 `keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
+
+A drawing with many parts to press is one Tab stop: give the part the user is on
+`tabindex` 0 and the rest -1, and move between them with rows for the arrow keys.
 
 Those keys work while the user's last focus or click was in that part. Where the widget
 is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex="-1">`,
@@ -357,33 +318,16 @@ id of a drawing that declares its parts in `visual` (`picture-parts.md`).
 `ThreadCards` folds resolved threads under one `<details>` inside
 `[data-lf-thread-surface]`, which you style by `> details > summary`.
 
-To draw whole conversations in a layout of your own, mount
-`PrimaryThreadView({ ready, release })` on an element of the widget's view, and draw a
-`ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its id,
-or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
-a `Threads` event with the threads to lay out, and `Open` with one to show. Once you have drawn
-what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
-there, waits. Raise `release` to show news it held back. When the widget stops drawing
-this view, the thread open in it closes, and Back to the view asks for it again. A widget
-that only hides its conversations, as behind a switch, passes `hidden: true` while it
-does. For a chat, pass `keeps: true`: a send then leaves the user in its box, the last text
-field it draws, and `c` puts them there from anywhere that isn't something to comment on.
-The widget needs an `id`. To open a thread in place of a list, follow `readThreads(get)`: `open` is the
-id of the thread that stands open, and goes to null when Back closes it, so the list
-returns then. `drafted` holds the reply the user hasn't sent in each thread, by its id. A
-whole thread draws its own Resolve on its first message, which `resolves: false` leaves to
-the view's own head. `hint` is what an empty `"reply"` part says.
-`examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
+To draw whole conversations in a layout of your own, such as a chat, mount
+`PrimaryThreadView` on an element of the view and draw a `ThreadPart` for each part shown,
+as `examples/developer/lunch-chat.page` under `leaf --root` does. Their comments in
+`thread-widgets.ts` say what each passes. To open a thread in place of a list, follow
+`readThreads(get)`: `open` is the id of the open thread, and goes to null when Back closes
+it, so the list returns then. `drafted` holds each thread's unsent reply by the thread's
+id. `resolves: false` leaves a whole thread's Resolve to the view's own head.
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)
 
-A workspace package that embeds other served Leaf pages on the same host shows one
-question or thread of a page with `?focus=<target>` in its URL
-(`browser/runtime/features/focus-mode.ts`). It takes its frames from
-`createEmbedStagePool` in `/runtime/lib/embed-stage.js`, whose header says how the two
-pages talk, as `lf-inbox.ts` does.
-
-## Pages without Leaf
-
-Widgets need Leaf's runtime. `leaf page export` writes a page to one file that keeps
-what each widget drew ([serving-pages.md](serving-pages.md), "Copies").
+A page that embeds other served Leaf pages takes its frames from `createEmbedStagePool` in
+`/runtime/lib/embed-stage.js`, as `lf-inbox.ts` does. `?focus=<target>` in a page's URL
+shows one question or thread of it.

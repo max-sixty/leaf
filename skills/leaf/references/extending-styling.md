@@ -4,26 +4,27 @@
 
 ## Scrolling, sizing, and motion
 
-- **A log or feed** declares `"scrollable": "end"`. Leaf caps its height at `--lf-scroll-height`, or
-  `28rem` where that is unset, so give it none in your CSS. To keep a heading outside the
-  part that scrolls, put `data-lf-scroll-box` on that part.
+- **A log or feed** declares `"scrollable": "end"`, and Leaf caps its height, at
+  `--lf-scroll-height` where you set one. To keep a heading outside the part that scrolls,
+  put `data-lf-scroll-box` on that part.
 - **Width**: set `container-type: inline-size` on the widget, so that its `@container`
   rules measure its own box rather than the window.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
-- **On paper** nobody can scroll, and a box that scrolls is cut at its edge. Under
-  `@media print`, shrink a wide drawing to the page:
+- **Paper** cuts a box that scrolls at its edge, and no check draws the page printed. Under
+  `@media print`, give the box and the widget round it `overflow: visible` and an `auto`
+  height, and shrink a wide drawing to the page:
   `svg { min-inline-size: 0; max-inline-size: 100%; block-size: auto }`.
 - **Room before the module loads**: size `lf-tag[inert][aria-busy]`, which matches only
-  the placeholder, inside `@media screen`. The reader sees the page this way before
-  Leaf's own code has loaded, so a placeholder as tall as what the widget draws keeps the
-  words under it still. Where an attribute of the widget names a picture from `leaf page
-  media`, `data-lf-media-width` and `data-lf-media-height` on the widget give the
-  picture's size in pixels, or the greatest width and height of several.
+  the placeholder, inside `@media screen`, as tall as what the widget draws, so the
+  words under it stay still as Leaf's code loads. Where an attribute of the widget names
+  a picture from `leaf page media`, `data-lf-media-width` and `data-lf-media-height` on
+  the widget give the picture's size in pixels, or the greatest width and height of
+  several.
 - **Dragging or scrubbing**: call `hold` from `/runtime/lib/widget-events.js` on the
   element as it starts, and what that returns as it ends, so that no revision replaces
-  what the user is holding.
+  it meanwhile.
 
 ### Reading regions, sticky headers, motion, and notices
 
@@ -33,8 +34,7 @@
   that fade, set `data-lf-scroll-fade="end"` (no fade over a sticky start column) or
   `"soft"` (wider partial fade for drawings). For an
   authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `renderSource`. Where
-  the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone,
-  so that the page scrolls on from the box's edge.
+  the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone.
 - **A sticky header** stands at `top: var(--lf-top)`, below what already sticks there.
   Raise `--lf-top` by its height for the content under it, or links and focus land
   beneath it:
@@ -67,13 +67,9 @@
   `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
   `scroll-margin-block-end: var(--lf-bottom)` keeps focus from landing under it.
 
-- **Paper** holds only what shows of a box that scrolls, and no check draws the page
-  printed. Under `@media print`, give the box `overflow: visible` and an `auto` height,
-  and the widget around it too.
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.
-- **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`, which stops for a
-  user who asked for less.
+- **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`.
 - **A change the user didn't make** is said with `Announce`, to a screen reader, and in
   the panel too with `shown: true`.
 
@@ -100,14 +96,12 @@ the schemes that `leaf page check --render` draws:
   Raise the tint where the pick is hard to see.
 - **Charts** take `--lf-series-1` to `--lf-series-5`. Each needs to stand out from the
   paper.
-- **Code** stands on the page's surfaces (`--lf-card`, `--lf-paper`, `--lf-rule`,
-  `--lf-ink`, `--lf-muted`) and takes the `--lf-syn-*` syntax tokens.
-  `--lf-code-scheme: dark` keeps it dark on a light page when `--lf-paper` and
-  `--lf-ink` are set as `light-dark()` pairs.
+- **Code** takes the `--lf-syn-*` tokens, on the page's surfaces. `--lf-code-scheme: dark`
+  keeps it dark on a light page when `--lf-paper` and `--lf-ink` are `light-dark()` pairs.
 
 Otherwise use only the names `$public-styling`, `$marks`, and the idioms in
 `browser/registry.json` list, since no check reports the others. Name a widget's own
-attributes `data-lf-signoff-*`, after its tag, so they don't collide with Leaf's.
+attributes after its tag, as `data-lf-signoff-*`.
 
 A package's `theme.css` styles what the author wrote, inside widgets too. It stops at
 what Leaf draws: its chrome, the controls in widgets, and rendered Markdown. So a rule
@@ -156,10 +150,10 @@ in the dark. `--lf-box-paper: var(--lf-paper)` gives them the page's color.
 Each box's edge is drawn in its `box-shadow`. A theme that removes shadows gives each
 part a `border` in `chrome.css` instead, or the page's words seem to run on into the box.
 
-Any other rule for Leaf's chrome goes in `chrome.css`, which Leaf scopes to its chrome.
-Reach the page around it as `html.dark & [part~="panel"]`. One-answer marks, outlined
-dots, the contents map's marks and thin indicator bars don't follow `--lf-r`, so a theme
-with square corners everywhere sets `border-radius: 0` there and in `overrides.css`.
+Any other rule for Leaf's chrome goes in `chrome.css`. Reach the page around it as
+`html.dark & [part~="panel"]`. One-answer marks, outlined dots, the contents map's marks
+and thin indicator bars don't follow `--lf-r`, so a theme with square corners everywhere
+sets `border-radius: 0` there and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.

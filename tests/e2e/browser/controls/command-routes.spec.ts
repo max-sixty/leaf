@@ -435,7 +435,7 @@ test("a widget whose rows share one name for their keys fails alone, as it is dr
   await expect(boxes).toHaveText(["a at 0", "b at 1", "c at 0"]);
   await page.keyboard.press("?");
   await expect(page.locator(".lf-command-reference")).toBeVisible();
-  await consumeBrowserErrors(page, "offer box.move under one name");
+  await consumeBrowserErrors(page, 'draw keys titled "On a box"');
 });
 
 test("a question's answers take digits in order, beside the keys their widget gives", async ({

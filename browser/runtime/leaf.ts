@@ -529,7 +529,7 @@ export function withKeys<
         KeyScopeRows(h, {
           key: "keys",
           fallback: failWidget,
-          props: { scope },
+          props: { scope, sole: true },
           onEmit: pressed,
         }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),

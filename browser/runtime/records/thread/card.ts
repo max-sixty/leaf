@@ -316,8 +316,9 @@ type Floating = Readonly<{ endNewsMoves: () => boolean; standsAtEnd: () => boole
 // hold (margin-card.ts, `keptLine`). Growth at the thread's end moves nothing where
 // the surface says growth there moves nothing the user is on (`endNewsMoves`). A change
 // to the last message is such growth where the transcript, at its cap, follows it
-// there, as its end follower does for a reader it says stands at the end. Any other
-// growth moves the messages being read.
+// there, as its end follower does for a reader it says stands at the end. The line under
+// the last message that says what it waits for always is. Any other growth moves the
+// messages being read.
 function floatingMoves(
   node: Element,
   change: ThreadChange,
@@ -333,7 +334,8 @@ function floatingMoves(
   const atEnd =
     (!news.appended || appendedAtEnd) &&
     !news.summaries &&
-    [...changed, ...waits].every((key) => key === last && follows);
+    [...changed].every((key) => key === last && follows) &&
+    [...waits].every((key) => key === last);
   return growthIsSeen(node) && (!atEnd || floating.endNewsMoves());
 }
 

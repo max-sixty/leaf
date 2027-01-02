@@ -299,7 +299,7 @@ const lineRoute = Effect.fn("forks.route")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  FileSystem.FileSystem | Path.Path | FileLock | Presence | Thread
+  FileSystem.FileSystem | Path.Path | FileLock | Thread
 > {
   const threadService = yield* Thread;
 

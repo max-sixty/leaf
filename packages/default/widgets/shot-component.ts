@@ -1026,8 +1026,7 @@ function toolbar(
             h,
             button
               .ref(ScaleButton.at(scale))
-              .attrs({ popovertarget: optionsId, popovertargetaction: "hide" })
-              // The kit cancels a radio's Enter, which would press it as Space does.
+              // Enter is done with the options, which a pick leaves open.
               .on("keydown", ({ key, repeat }) =>
                 key === "Enter" && !repeat ? Message.OptionsEntered() : undefined,
               )

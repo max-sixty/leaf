@@ -22,17 +22,17 @@
   },
   {
     "source": "Files go in C:\\temp\\\nthen C:\\new\\\n\nMatch \\d+",
-    "words": "Files go in C:\\temp\\ then C:\\new\\ Match \\d+",
+    "words": "Files go in C:\\temp then C:\\new\\ Match \\d+",
     "blocks": ["p", "p"],
     "links": [],
     "gaps": "p:0 p:1"
   },
   {
     "source": "Steps so far\n1. ",
-    "words": "Steps so far",
-    "blocks": ["p", "ol"],
+    "words": "Steps so far 1.",
+    "blocks": ["p"],
     "links": [],
-    "gaps": "p:0 ol:0 li:0"
+    "gaps": "p:0"
   },
   {
     "source": "**Keep** `--dry-run`.\n\n- One\n- Two",
@@ -72,16 +72,16 @@
   {
     "source": "<div>\nHeading\n---",
     "words": "<div> Heading",
-    "blocks": ["p", "hr"],
+    "blocks": ["h2"],
     "links": [],
-    "gaps": "p:0 hr:0"
+    "gaps": "h2:0/1"
   },
   {
     "source": "Title\n=====\n\nSection\n---",
-    "words": "Title ===== Section",
-    "blocks": ["p", "p", "hr"],
+    "words": "Title Section",
+    "blocks": ["h1", "h2"],
     "links": [],
-    "gaps": "p:0 p:1 hr:0"
+    "gaps": "h1:0 h2:2/1"
   },
   {
     "source": "<span>**bold**</span>",
@@ -124,9 +124,9 @@
   {
     "source": "Change it with:\n\n    sed -i 's/^retries: 3$/retries: 5/' config/app.yaml",
     "words": "Change it with: sed -i 's/^retries: 3$/retries: 5/' config/app.yaml",
-    "blocks": ["p", "p"],
+    "blocks": ["p", "pre"],
     "links": [],
-    "gaps": "p:0 p:1"
+    "gaps": "p:0 pre:1"
   },
   {
     "source": "> **Quoted** words\n>\n> - One\n> - Two",
@@ -326,7 +326,7 @@
   },
   {
     "source": "A draft's __context__ words",
-    "words": "A draft's __context__ words",
+    "words": "A draft's context words",
     "blocks": ["p"],
     "links": []
   }

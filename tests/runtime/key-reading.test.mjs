@@ -298,6 +298,9 @@ test("a declaration that can't be read is refused, with what to change", () => {
   assert.equal(refusal(copy(["R"])), "a.copy binds R; write the canonical r");
   // A modifier the keyboard doesn't read would make the binding another key.
   assert.equal(refusal(copy(["Ctrl+k"])), "a.copy binds Ctrl+k; write the canonical k");
+  // A command on something the page's author named carries its id, whatever it holds.
+  for (const id of ["Keep_It", "1st"])
+    assert.equal(refusal(row(`option.choose-${id}`, ["x"])), undefined, id);
   assert.equal(
     refusal(row("copy", ["x"])),
     "a scope names copy, which is not a command id, such as panel.close",

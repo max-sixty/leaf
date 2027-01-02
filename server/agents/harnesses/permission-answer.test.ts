@@ -91,9 +91,15 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
 
         // A rule or a hook of the user's own asks, or a mode of its own.
         const command = "leaf page list";
-        assert.isFalse(yield* allowed("Bash", { command }, { permission_mode: "default" }));
         assert.isFalse(
-          yield* allowed("Bash", { command }, { ...suggested, permission_mode: "plan" }),
+          yield* allowed("Bash", { command }, { permission_mode: "default" }),
+        );
+        assert.isFalse(
+          yield* allowed(
+            "Bash",
+            { command },
+            { ...suggested, permission_mode: "plan" },
+          ),
         );
         const unboxed = { command, dangerouslyDisableSandbox: true };
         assert.isFalse(yield* allowed("Bash", unboxed));

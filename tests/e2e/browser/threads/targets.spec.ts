@@ -721,7 +721,11 @@ test("the agent opens a thread on an item the page drew, and it follows the item
   );
   const leaf = (...args: string[]) => served.leafJson<Record<string, unknown>>(args);
   expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({
-    findings: [{ text: expect.stringContaining("`leaf page check <page> --render`") }],
+    findings: [
+      {
+        text: expect.stringContaining(`\`leaf page check ${served.pageDir} --render\``),
+      },
+    ],
   });
   await leaf("page", "check", served.pageDir, "--render");
   expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({

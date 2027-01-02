@@ -31,7 +31,7 @@ import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { sandboxRemedy } from "../../platform/sandbox";
-import { readEnv } from "../../platform/util";
+import { readEnv, shellJoin } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
 import type { StateHomeService } from "../../storage/state-home";
 import {
@@ -467,7 +467,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         if (held === undefined) return;
         const line =
           "Leaf doesn't have Antigravity's current address, so a comment can't " +
-          `wake you while you are idle. Run \`leaf server start ${held.claim.page}\` ` +
+          `wake you while you are idle. Run \`${shellJoin("leaf", "server", "start", held.claim.page)}\` ` +
           "once, which mends that.";
         yield* sessions.updateState(sessionId, (cur) => {
           if (cur.endpointAskedPid === pid) {

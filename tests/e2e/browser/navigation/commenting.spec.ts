@@ -339,6 +339,21 @@ test("a key held past the box it opens types nothing there until it is pressed a
   await page.keyboard.down("c");
   await page.keyboard.up("c");
   await expect(field).toHaveJSProperty("value", "cc");
+
+  // Tab held goes on through the field.
+  await page.keyboard.press("Tab");
+  await expect(field).not.toBeFocused();
+  await page.keyboard.down("Shift");
+  await expect
+    .poll(async () => {
+      await page.keyboard.down("Tab");
+      return field.evaluate((node) => node.matches(":focus, :focus-within"));
+    })
+    .toBe(true);
+  await page.keyboard.down("Tab");
+  await expect(field).not.toBeFocused();
+  await page.keyboard.up("Tab");
+  await page.keyboard.up("Shift");
 });
 
 test("leaving a passage's field for another target or its holding element drops c from the passage", async ({

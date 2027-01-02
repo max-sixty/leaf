@@ -362,6 +362,34 @@ test(
   },
 );
 
+// A sheet is narrower than the window, where the rows would stack.
+test(
+  "paper keeps the columns, with a ring to tick or the answer given",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    await sending(page, "the answer", () => answer(page, "csv", "Keep").click());
+    await resized(page, 600, 900);
+    await expect(page.locator("thead")).toBeHidden();
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByRole("columnheader", { name: "Keep" })).toBeVisible();
+    await expect(page.locator("#branches .lf-table-mark")).toHaveCount(8);
+    for (const row of ["csv", "nav", "tax", "pdf"])
+      for (const value of ["Delete", "Keep"]) {
+        const mark = answer(page, row, value).locator(".lf-table-mark");
+        await expect(mark).toBeVisible();
+        const [at, head] = await Promise.all([
+          boxOf(mark),
+          boxOf(page.locator("th.lf-table-answer", { hasText: value })),
+        ]);
+        expect(at.x + at.width / 2).toBeCloseTo(head.x + head.width / 2, 0);
+      }
+    await expect(answer(page, "csv", "Keep").locator(".lf-picked")).toBeVisible();
+    await page.emulateMedia({ media: null });
+  },
+);
+
 test("every answer stays in the window", async ({ page, serve }) => {
   const names = [
     "Branch",

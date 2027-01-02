@@ -10,7 +10,7 @@
  *   Fleet `event: pages` SSE
  * - `thread`: `leaf thread create` CLI on Target -> target listing write ->
  *   Fleet `event: pages` SSE (`threads.unread`)
- * - `draft`: `POST /api/draft` on Target -> Target `event: news` SSE draft version
+ * - `draft`: `POST /api/draft` on Target -> Target `event: freshness` SSE draft version
  *
  * Runs against isolated temporary `XDG_STATE_HOME` / `pages` directories with
  * harness env vars stripped so answers never wake the calling agent session.
@@ -237,7 +237,7 @@ const waitForTargetKey = async (
 };
 
 const openPagesSse = async (fleetUrl: string) => {
-  const res = await fetch(apiUrl(fleetUrl, "api/news?pages=1"));
+  const res = await fetch(apiUrl(fleetUrl, "api/stream?pages=1"));
   if (!res.ok || res.body === null) {
     throw new Error(`fleet SSE failed: ${res.status}`);
   }
@@ -330,7 +330,7 @@ const openPagesSse = async (fleetUrl: string) => {
 };
 
 const openDraftNewsSse = async (targetUrl: string) => {
-  const res = await fetch(apiUrl(targetUrl, "api/news"));
+  const res = await fetch(apiUrl(targetUrl, "api/stream"));
   if (!res.ok || res.body === null) {
     throw new Error(`target SSE failed: ${res.status}`);
   }
@@ -353,7 +353,7 @@ const openDraftNewsSse = async (targetUrl: string) => {
       const frames = buf.split("\n\n");
       buf = frames.pop() ?? "";
       for (const frame of frames) {
-        if (!frame.includes("event: news")) continue;
+        if (!frame.includes("event: freshness")) continue;
         const dataLine = frame.split("\n").find((l) => l.startsWith("data: "));
         if (dataLine === undefined) continue;
         const payload = JSON.parse(dataLine.slice(6)) as {

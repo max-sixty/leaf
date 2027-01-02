@@ -1,0 +1,91 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fbfbfa, #17191c);
+  --lf-ink: light-dark(#1d2126, #e6e8ea);
+  --lf-accent: light-dark(#2f5fb3, #8fb2f2);
+  --lf-page-pad-start: 1.25rem;
+  --grid: light-dark(#e3e4e3, #2d3136);
+  --half: light-dark(#f1f1f0, #212429);
+  --box: light-dark(#ffffff, #24282d);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 15px/1.5 var(--lf-sans); }
+h1 { font-size: 1.45rem; line-height: 1.25; margin: 0 0 .3rem; letter-spacing: -.01em; }
+#intro { margin: 0 0 .9rem; }
+
+#preview figcaption {
+  display: flex; flex-wrap: wrap; gap: .2rem 1.5rem; justify-content: space-between;
+  font-size: 13px; color: var(--lf-muted); margin-bottom: .4rem;
+}
+#key { display: flex; flex-wrap: wrap; gap: .1rem 1rem; list-style: none; margin: 0; padding: 0; }
+#key li::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+  margin-right: 6px; background: var(--edge);
+}
+#cut { font-variant-numeric: tabular-nums; }
+
+/* One minute is one pixel. */
+.team      { --fill: #2f5fb3; --edge: light-dark(#2f5fb3, #86abf0); }
+.product   { --fill: #87407f; --edge: light-dark(#87407f, #d893cf); }
+.customers { --fill: #24704c; --edge: light-dark(#24704c, #6cc399); }
+.hiring    { --fill: #955012; --edge: light-dark(#b0601a, #e6a060); }
+.personal  { --fill: #56606e; --edge: light-dark(#77818f, #a3adba); }
+
+#scroller { --lf-scroll-height: none; overflow-x: auto; }
+#week {
+  display: grid; grid-template-columns: 44px repeat(5, minmax(128px, 1fr));
+  font: 12px/14px var(--lf-sans); font-variant-numeric: tabular-nums;
+}
+#week[data-days="phone"] { grid-template-columns: 44px minmax(0, 316px); }
+#week[data-days="phone"] .day:not(#day-tue) { display: none; }
+.hours { position: sticky; left: 0; z-index: 20; background: var(--lf-paper); padding-top: 28px; }
+.hours span { display: block; height: 60px; color: var(--lf-muted); text-align: right; padding-right: 8px; box-sizing: border-box; transform: translateY(-7px); }
+.hours span:last-child { height: 8px; }
+.day h2 { margin: 0; height: 28px; font-size: 13px; line-height: 20px; font-weight: 600; padding-left: 4px; box-sizing: border-box; }
+.day h2 span { font-weight: 400; color: var(--lf-muted); }
+.slots {
+  position: relative; height: 540px; margin: 0; isolation: isolate;
+  border-left: 1px solid var(--grid); border-bottom: 1px solid var(--grid);
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 60px,
+    linear-gradient(var(--half) 1px, transparent 1px) 0 30px / 100% 60px;
+}
+.meeting { position: absolute; }
+/* The box stops short of the next one; the gap belongs to its own time. */
+.face, .bar { position: absolute; box-sizing: border-box; }
+.face { inset: 1px 2px 1px 1px; border-radius: 4px; overflow: hidden; }
+.words { padding: 3px 6px; box-sizing: border-box; overflow: hidden; height: 100%; }
+.name { font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; hyphens: auto; overflow-wrap: break-word; }
+.time { overflow: hidden; }
+.row .words { display: flex; flex-wrap: wrap; column-gap: 5px; align-content: flex-start; padding-block: 0; line-height: var(--row); height: var(--row); }
+.row .name { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+/* A time that doesn't fit beside the title wraps out of the box whole, never cut mid-number. */
+.row .time { flex: none; white-space: nowrap; }
+.small { font-size: 11px; }
+
+[data-color="full"] .face { background: var(--fill); color: #fff; }
+[data-color="edge"] .face { background: var(--box); box-shadow: inset 0 0 0 1px light-dark(#cfd2d4, #41474e); }
+[data-color="edge"] .face::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--edge); }
+[data-color="edge"] .words { padding-left: 9px; }
+[data-color="edge"] .time { color: var(--lf-muted); }
+
+[data-overlap="cascade"] .meeting.over .face { outline: 2px solid var(--lf-paper); }
+
+.bar { display: none; border-radius: 2px; }
+.barred .bar { display: block; left: 0; top: 1px; bottom: 1px; width: 5px; background: var(--edge); }
+[data-color="full"] .barred .bar { background: var(--fill); }
+@media (prefers-color-scheme: dark) { [data-color="full"] .barred .bar { background: var(--edge); } }
+.barred .face { inset: auto 2px auto auto; }
+[data-color="edge"] .barred .face { background: none; box-shadow: none; }
+[data-color="edge"] .barred .face::before { inset: 5px auto auto 3px; width: 7px; height: 7px; border-radius: 2px; }
+[data-color="edge"] .barred .words { padding-left: 14px; }
+.barred .words { padding-block: 1px; }
+.barred.row .words { padding-block: 0; }
+
+.dot .face, [data-color] .dot .face { background: none; box-shadow: none; color: inherit; }
+/* Lying on another meeting's fill, a dot needs paper under its words. */
+[data-overlap="cascade"] .dot.over .face { background: var(--lf-paper); }
+[data-overlap="cascade"][data-color="edge"] .dot.over .face { background: var(--box); outline: none; inset-inline: 3px 4px; }
+[data-color] .dot .face::before {
+  content: ""; position: absolute; inset: 3px auto auto 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--edge);
+}
+[data-color] .dot .words { padding-left: 14px; }

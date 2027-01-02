@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overlapping meetings</title>
+<meta name="description" content="Try how overlapping and fifteen-minute meetings are drawn in the calendar's week view, then send the design to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/week.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <h1>Overlapping meetings in the week view</h1>
+  <p id="intro">Two meetings at the same time can't be read today. Try the settings on a busy made-up week, then press <b>Build this design</b> to send me the four you settled on. I'd pick Cascade: it cuts fewer titles short than Side by side and, unlike Bars, still draws every meeting as a box of its real length.</p>
+
+  <lf-playground id="calendar" label="How should overlapping meetings look in the week view?" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <fieldset id="set-overlap">
+          <legend>Overlapping meetings</legend>
+          <label id="overlap-columns"><input type="radio" name="overlap" value="columns" checked> Side by side <small>Equal shares of the day's width</small></label>
+          <label id="overlap-cascade"><input type="radio" name="overlap" value="cascade"> <span class="lf-recommended">Cascade</span> <small>The later one lies over the earlier one</small></label>
+          <label id="overlap-bars"><input type="radio" name="overlap" value="bars"> Bars <small>Bars show length, titles get full width</small></label>
+        </fieldset>
+        <fieldset id="set-color">
+          <legend>Color</legend>
+          <label id="color-full"><input type="radio" name="color" value="full" checked> Full color <small>Filled with its calendar's color</small></label>
+          <label id="color-edge"><input type="radio" name="color" value="edge"> Edge <small>Its calendar's color down the left side</small></label>
+        </fieldset>
+        <fieldset id="set-time">
+          <legend>Time on the meeting</legend>
+          <label id="time-range"><input type="radio" name="time" value="range" checked> Start and end <small>Just the start, or nothing, if tight</small></label>
+          <label id="time-start"><input type="radio" name="time" value="start"> Start <small>The end shows from the meeting's height</small></label>
+          <label id="time-none"><input type="radio" name="time" value="none"> Hidden <small>Read from the hours down the side</small></label>
+        </fieldset>
+        <fieldset id="set-short">
+          <legend>Fifteen-minute meeting</legend>
+          <label id="short-true"><input type="radio" name="short" value="true" checked> True height <small>Fifteen minutes tall, in smaller words</small></label>
+          <label id="short-grow"><input type="radio" name="short" value="grow"> Taller <small>Two back to back now count as overlapping</small></label>
+          <label id="short-dot"><input type="radio" name="short" value="dot"> Dot <small>A dot and a title, with no box</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this design</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="set-days" aria-label="Days shown">
+          <label id="days-week"><input type="radio" name="days" value="week" checked> Whole week</label>
+          <label id="days-phone"><input type="radio" name="days" value="phone"> Tuesday on a phone</label>
+        </fieldset>
+      </fieldset>
+    </form>
+    <figure id="preview">
+      <figcaption>
+        <ul id="key" aria-label="Calendars">
+          <li class="team">Team</li><li class="product">Product</li><li class="customers">Customers</li><li class="hiring">Hiring</li><li class="personal">Personal</li>
+        </ul>
+        <span id="cut"></span>
+      </figcaption>
+      <div id="scroller" data-scrollable="start"><div id="week"></div></div>
+    </figure>
+  </lf-playground>
+</main>
+</body>
+</html>

@@ -77,7 +77,6 @@ export const CODEX_SPEC: HarnessSpec = {
   sessionVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   identityVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   deliveryAck: "transcript",
-  updatesInPlace: true,
   adapter: true,
   stopContinues: true,
   hookContextBytes: 10_000,
@@ -369,7 +368,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       nothingListening: (pageDir, listening) =>
         listening
           ? `the Codex page is still live. Keep this turn active and poll ${POLL_UNIFIED_EXEC}.`
-          : `no delivery adapter. Start \`leaf page claim ${pageDir}\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.`,
+          : `no delivery adapter. Start \`leaf page claim ${pageDir}\` so this turn can finish and later updates start new turns.`,
     };
 
     return { runtime, chatExists };

@@ -310,7 +310,7 @@ test("each gap keeps its fold after a gist is closed", async ({ page, serve }) =
 
 test(
   "a turn that glides keeps the place in every engine",
-  { tag: "@firefox" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(INCIDENT_REPORT);
     await openPage(page, served.url);

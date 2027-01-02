@@ -1080,7 +1080,12 @@ export const register: Register = (on, options) => {
     },
     async ($, e, next) => {
       const payload = await payloadOf($, "PreToolUse");
-      await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
+      await hook(
+        $,
+        ["hook", "--harness", "claude-code", "--before-leaf"],
+        payload,
+        next.signal,
+      );
       return next(e);
     },
   );

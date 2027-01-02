@@ -293,6 +293,15 @@ importers:
       '@pierre/trees':
         specifier: 1.5.0
         version: 1.5.0(@pierre/theme@2.1.0)(@shikijs/themes@4.5.0)(shiki@4.5.0)
+      '@rrweb/record':
+        specifier: 2.4.2
+        version: 2.4.2
+      '@rrweb/replay':
+        specifier: 2.4.2
+        version: 2.4.2
+      '@rrweb/types':
+        specifier: 2.4.2
+        version: 2.4.2
       '@shikijs/core':
         specifier: 4.8.2
         version: 4.8.2
@@ -383,6 +392,9 @@ importers:
       markdown-it:
         specifier: 15.2.2
         version: 15.2.2
+      markdown-it-cjk-friendly:
+        specifier: 3.0.0
+        version: 3.0.0(@types/markdown-it@14.2.0)(markdown-it@15.2.2)
       markdown-it-task-lists:
         specifier: 2.1.1
         version: 2.1.1
@@ -2505,6 +2517,18 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
+  '@rrweb/record@2.4.2':
+    resolution: {integrity: sha512-gjBlXcECChI8l4FIcBTQIElNdvrkWQbkgZ2R0K25ceqSnxFCN+WMwlWx2WcxJ07RTQQoq19sqD+r4OOywzVNxg==}
+
+  '@rrweb/replay@2.4.2':
+    resolution: {integrity: sha512-mvpUBgB00GkFpdVenRDTVWyM39EcuMf/vCg+FZWMxzbbSGhngsPkCy0R2VzPVOo/vpzsLjwxKQgCp0vUH2wqTw==}
+
+  '@rrweb/types@2.4.2':
+    resolution: {integrity: sha512-KXk79gJtLblnjzbvYlE8jn11dT6is+o94i+RRLOCysVjkWEPitnJDXWRlUjmlKyt0tGohuu4rBdVqH3upcfwBg==}
+
+  '@rrweb/utils@2.4.2':
+    resolution: {integrity: sha512-YE5xJBefEhdRCDyihAPgJ7n31iFVndEY51Fl4UKQbi7VbZvTF7zbghaM8Z2E+JDD3xxVEEifaihrB7f4Z8kHaw==}
+
   '@shikijs/core@4.5.0':
     resolution: {integrity: sha512-6CIgwq+bt2JZ3OSjb/nBkkwEf/CfpHcbam+Mg5Pllco7HAGRQ2/EFhZrrJtbyNTgKwknfVS+llsXGygiDGwJWw==}
     engines: {node: '>=20'}
@@ -2634,6 +2658,9 @@ packages:
 
   '@types/cors@2.8.19':
     resolution: {integrity: sha512-mFNylyeyqN93lfe/9CSxOGREz8cpzAhH+E93xJ4xWQf62V8sQ/24reV2nyzUWM6H6Xji+GGHpkbLe7pVoUEskg==}
+
+  '@types/css-font-loading-module@0.0.7':
+    resolution: {integrity: sha512-nl09VhutdjINdWyXxHWN/w9zlNCfr60JUqJbd24YXUuCwgeL0TpFSdElCwb6cxfB6ybE19Gjj4g0jsgkXxKv1Q==}
 
   '@types/d3-array@3.2.2':
     resolution: {integrity: sha512-hOLWVbm7uRza0BYXpIIW5pxfrKe0W+D5lrFiAEYR+pb6w3N2SwSMaJbXdUfSEv+dT4MfHBLtn5js0LAWaO6otw==}
@@ -2960,6 +2987,9 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
+  '@xstate/fsm@1.6.5':
+    resolution: {integrity: sha512-b5o1I6aLNeYlU/3CPlj/Z91ybk1gUsKT+5NAJI+2W4UjvS5KLG28K9v5UvNoFVjHV8PajVZ00RH3vnjyQO7ZAw==}
+
   '@zumer/snapdom@3.11.1':
     resolution: {integrity: sha512-/IcJZ8kaY7cxIz9rUZJY8owekn5I9RE/Dmq7qKMUfG9sNovKIwkNPLb+mGIJE40LXwJnEPCibOExya6HJMAPWQ==}
 
@@ -3078,6 +3108,10 @@ packages:
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
+
+  base64-arraybuffer@1.0.2:
+    resolution: {integrity: sha512-I3yl4r9QB5ZRY3XuJVEPfc2XhZO6YweFPI+UovAzn+8/hb3oJ6lnysaFcjVpkCPfVWFUDvoZ8kmVDP7WyRtYtQ==}
+    engines: {node: '>= 0.6.0'}
 
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
@@ -4442,6 +4476,16 @@ packages:
   magic-string@1.4.5:
     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
 
+  markdown-it-cjk-friendly@3.0.0:
+    resolution: {integrity: sha512-y4OkqwenFXmb1i3w7qfh9E60qNX6U4KzECke8N/7io9SARFSvbR/wde0q/l6/Az9doieLOIw7ZsbDSgl27DR4g==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@types/markdown-it': '>=14.2.0'
+      markdown-it: '*'
+    peerDependenciesMeta:
+      '@types/markdown-it':
+        optional: true
+
   markdown-it-task-lists@2.1.1:
     resolution: {integrity: sha512-TxFAc76Jnhb2OUu+n3yz9RMu4CwGfaT788br6HhEDlvWfdeJcLUsxk1Hgw2yJio0OXsxv7pyIPmvECY7bMbluA==}
 
@@ -4535,6 +4579,9 @@ packages:
   minimatch@11.0.28:
     resolution: {integrity: sha512-jtXG/cRrI1RoEbBqbbMYLA/+rXk52vFbsbo5wW4+YnBnUwhQHbVT0/mPgdfwTlKq2m2MGRrWKELY/UomAaL0VQ==}
     engines: {node: 20 || >=22}
+
+  mitt@3.0.1:
+    resolution: {integrity: sha512-vKivATfr97l2/QBCYAkXYDbrIWPM2IIKEl7YPhjCvKlG3kE2gm+uBo6nEXK3M5/Ffh/FLpKExzOQ3JJoJGFKBw==}
 
   mongodb-connection-string-url@7.0.2:
     resolution: {integrity: sha512-ZoS07RoFqpKYQwAk59qmrx8+jJHNHU30UjlU96QktiGn1ltvDr+vCznLX5DiUBLEpMAHatHNWV1nM/74ul66kA==}
@@ -5124,6 +5171,15 @@ packages:
   router@2.2.0:
     resolution: {integrity: sha512-nLTrUKm2UyiL7rlhapu/Zl45FwNgkZGaCpZbIHajDYgwlJCOzLSk+cIPAnsEqV955GjILJnKbdQC1nVPz+gAYQ==}
     engines: {node: '>= 18'}
+
+  rrdom@2.4.2:
+    resolution: {integrity: sha512-bfFKehvbMBDrEGQLnHm8pyrDpnGLlO49Uin1I8TboisRJhNQtquC6oiQQu34swZzoPGvzcbq7mEkM3zNEKNaLQ==}
+
+  rrweb-snapshot@2.4.2:
+    resolution: {integrity: sha512-Fdf/jGCr3dNykFbkq+82Xrc934q93EB1XZg94Vi1mKcoh27ujt6AvsHqshQq6EAZRNz93I5HogxI4ZRy9IpY2Q==}
+
+  rrweb@2.4.2:
+    resolution: {integrity: sha512-8OFDLRiYTdjFOMBI1xSYd466l6Uj99xO+GLgpCBigSobDo1U+SfBwM9BmtAMIDyFahWA1k/8x46Ly+BjSeCA5w==}
 
   run-applescript@7.1.0:
     resolution: {integrity: sha512-DPe5pVFaAsinSaV6QjQ6gdiedWDcRCbUuiQfQa2wmWV7+xC9bGulGI8+TdRmoFkAPaBXk8CrAbnlY2ISniJ47Q==}
@@ -7769,6 +7825,21 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
+  '@rrweb/record@2.4.2':
+    dependencies:
+      '@rrweb/types': 2.4.2
+      '@rrweb/utils': 2.4.2
+      rrweb: 2.4.2
+
+  '@rrweb/replay@2.4.2':
+    dependencies:
+      '@rrweb/types': 2.4.2
+      rrweb: 2.4.2
+
+  '@rrweb/types@2.4.2': {}
+
+  '@rrweb/utils@2.4.2': {}
+
   '@shikijs/core@4.5.0':
     dependencies:
       '@shikijs/primitive': 4.5.0
@@ -7932,6 +8003,8 @@ snapshots:
   '@types/cors@2.8.19':
     dependencies:
       '@types/node': 26.6.12
+
+  '@types/css-font-loading-module@0.0.7': {}
 
   '@types/d3-array@3.2.2': {}
 
@@ -8217,6 +8290,8 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
+  '@xstate/fsm@1.6.5': {}
+
   '@zumer/snapdom@3.11.1': {}
 
   a-sync-waterfall@1.0.1: {}
@@ -8315,6 +8390,8 @@ snapshots:
   axe-core@4.14.1: {}
 
   balanced-match@4.0.4: {}
+
+  base64-arraybuffer@1.0.2: {}
 
   base64-js@1.5.1: {}
 
@@ -9671,6 +9748,13 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  markdown-it-cjk-friendly@3.0.0(@types/markdown-it@14.2.0)(markdown-it@15.2.2):
+    dependencies:
+      get-east-asian-width: 1.7.0
+      markdown-it: 15.2.2
+    optionalDependencies:
+      '@types/markdown-it': 14.2.0
+
   markdown-it-task-lists@2.1.1: {}
 
   markdown-it@15.2.2:
@@ -9767,6 +9851,8 @@ snapshots:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.13
       brace-expansion: 5.1.6
+
+  mitt@3.0.1: {}
 
   mongodb-connection-string-url@7.0.2:
     dependencies:
@@ -10496,6 +10582,25 @@ snapshots:
       path-to-regexp: 8.4.2
     transitivePeerDependencies:
       - supports-color
+
+  rrdom@2.4.2:
+    dependencies:
+      rrweb-snapshot: 2.4.2
+
+  rrweb-snapshot@2.4.2:
+    dependencies:
+      postcss: 8.5.35
+
+  rrweb@2.4.2:
+    dependencies:
+      '@rrweb/types': 2.4.2
+      '@rrweb/utils': 2.4.2
+      '@types/css-font-loading-module': 0.0.7
+      '@xstate/fsm': 1.6.5
+      base64-arraybuffer: 1.0.2
+      mitt: 3.0.1
+      rrdom: 2.4.2
+      rrweb-snapshot: 2.4.2
 
   run-applescript@7.1.0:
     optional: true

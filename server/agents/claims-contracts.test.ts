@@ -370,10 +370,7 @@ describe("agents/claims contracts", () => {
             claudeEnv(realState, "confined", { SANDBOX_RUNTIME: "1" }),
           );
           assert.strictEqual(res.exitCode, 1, res.stdout + res.stderr);
-          assert.include(
-            res.stdout,
-            "(SANDBOX_RUNTIME=1), so it needs Leaf's hooks",
-          );
+          assert.include(res.stdout, "(SANDBOX_RUNTIME=1), so it needs Leaf's hooks");
           assert.notInclude(res.stdout + res.stderr, "Traceback");
         }
       }

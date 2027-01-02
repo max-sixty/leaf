@@ -596,7 +596,7 @@ it.layer(PageServerTestLayer, {
         const mediaJson = (yield* Effect.promise(() => goodMediaRes.json())) as {
           path: string;
         };
-        expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.png$/);
+        expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.1x1\.png$/);
 
         const rangeRes = yield* server.fetch(
           `${server.origin}${server.pageRoot}${mediaJson.path}`,

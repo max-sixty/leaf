@@ -18,8 +18,10 @@ import { composePageFromSnapshots, readLayerPackages } from "./layer";
 import {
   composeRegistry,
   DATA_SOURCE_NAME,
+  declarationFindings,
   detailSchema,
   ELEMENT_ID,
+  elementDeclaration,
   formatFindingsMessage,
   isElementName,
   KERNEL_PROTOCOL,
@@ -368,12 +370,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           (composed[tag] as RegistryObject)["attributes"],
           (composed["lf-written"] as RegistryObject)["attributes"],
         );
-        assert.deepStrictEqual(
-          Object.keys(
-            (composed[tag] as RegistryObject)["attributes"] as RegistryObject,
-          ),
-          Object.keys(written),
-        );
       }
       assert.strictEqual(
         ((composed["lf-open"] as RegistryObject)["attributes"] as RegistryObject)[
@@ -390,6 +386,64 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "id",
       ]);
     });
+  });
+
+  it("composes without the keys it doesn't know, and names each in the declaration that says it", () => {
+    const own: RegistryObject = {
+      "lf-local": {
+        description: "A count.",
+        attributes: { properties: { count: { type: "string" } } },
+        verbs: {
+          tell: { detail: { properties: { note: { type: "string" } }, allOf: 3 } },
+          set: { record: { attr: "count", rank: "custom" }, late: true },
+        },
+        retired: null,
+      },
+      $events: { handling: { comment: [{ text: "Reply.", tone: "warm" }] }, odd: {} },
+      $data: { contracts: { parts: null }, retired: {} },
+      ".retired": { description: "An idiom." },
+    };
+    // A later package may replace the tag with a declaration that says less.
+    const later: RegistryObject = { "lf-local": { description: "Another." } };
+    const compose = (...layer: ReadonlyArray<RegistryObject>) =>
+      expectOk(
+        composeRegistry({
+          layerDeclarations: [...BASE_LAYER_DECLARATIONS, ...layer],
+          packageNames: [],
+          widgetPaths: [...DEFAULT_WIDGET_MODULES, "widgets/lf-local.js"],
+          source: "registry.json",
+        }),
+      ).registry;
+    const { verbs } = elementDeclaration(compose(own), "lf-local")!;
+    assert.deepStrictEqual(verbs, {
+      tell: {
+        unit: "widget",
+        detail: {
+          type: "object",
+          properties: { note: { type: "string" } },
+          additionalProperties: false,
+        },
+      },
+      set: { unit: "widget", record: { kind: "value", attr: "count" } },
+    });
+    for (const registry of [compose(own), compose(own, later)]) {
+      assert.deepStrictEqual(
+        declarationFindings(own, registry, "registry.json")
+          .filter(({ code }) => code === "unknown-key")
+          .map(({ values }) => (values["path"] as ReadonlyArray<string>).join("."))
+          .sort(),
+        [
+          "$data.retired",
+          "$events.handling.comment.0.tone",
+          "$events.odd",
+          ".retired",
+          "lf-local.retired",
+          "lf-local.verbs.set.late",
+          "lf-local.verbs.set.record.rank",
+          "lf-local.verbs.tell.detail.allOf",
+        ],
+      );
+    }
   });
 
   describe("validation refusals, attribute $refs, and package/page parity", () => {
@@ -670,25 +724,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
     });
 
-    it("refuses unknown idioms, restated Leaf idioms, missing/bad layer facts, and invalid contract schemas/refs", () => {
-      for (const [selector, restates] of [
-        [".hazard", false],
-        [".lf-lede", true],
-      ] as const) {
-        const reg = makeBaseLayer();
-        reg[selector] = {
-          description: "Custom idiom.",
-          example: '<aside class="x">hi</aside>',
-        };
-        const f = expectFindingCode(
-          validateRegistry(reg, "registry.json"),
-          "layer-idiom",
-        );
-        assert.strictEqual(f.values?.selector, selector);
-        assert.strictEqual(f.values?.restates, restates);
-        assert.strictEqual(f.text.includes("one of Leaf's idioms"), restates);
-      }
-
+    it("refuses missing/bad layer facts, and invalid contract schemas/refs", () => {
       const missingFacts = makeBaseLayer();
       delete missingFacts["$languages"];
       delete missingFacts["$tones"];
@@ -877,20 +913,26 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "words",
       );
 
-      // Boolean label schema on pane refused beside a layer idiom fault
+      // Boolean label schema on pane refused beside a data contract fault
       for (const labelSchema of [true, false]) {
-        const paneAndIdiom = makeBaseLayer();
+        const paneAndContract = makeBaseLayer();
         (
-          ((paneAndIdiom["lf-pane"] as RegistryObject)["attributes"] as RegistryObject)[
-            "properties"
-          ] as RegistryObject
+          (
+            (paneAndContract["lf-pane"] as RegistryObject)[
+              "attributes"
+            ] as RegistryObject
+          )["properties"] as RegistryObject
         )["label"] = labelSchema;
-        paneAndIdiom[".callout"] = { description: "A callout." };
-        const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
+        (paneAndContract["$data"] as RegistryObject)["contracts"] = {
+          bad: { description: "Bad.", schema: { type: 3 } },
+        };
+        const bothFindings = expectFindings(
+          validateRegistry(paneAndContract, "r.json"),
+        );
         assert.deepStrictEqual(
           bothFindings.map((f) => [f.code, f.at]),
           [
-            ["layer-idiom", undefined],
+            ["contract-schema", undefined],
             ["reading-role-attr", "<lf-pane>"],
           ],
         );
@@ -1230,7 +1272,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         ["instructions", ""],
         ["instructions", " \n\t"],
         ["instructions", { author: "Use this." }],
-        ["x-guidance", { author: "Use this." }],
       ] as const) {
         const res = composeRegistry({
           layerDeclarations: BASE_LAYER_DECLARATIONS,

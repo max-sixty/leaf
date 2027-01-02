@@ -17,7 +17,6 @@ export const PI_SPEC: HarnessSpec = {
   sessionVariables: ["PI_SESSION_ID"],
   identityVariables: ["PI_SESSION_ID", "LEAF_PI_PID"],
   deliveryAck: "on_return",
-  updatesInPlace: true,
   adapter: false,
   stopContinues: true,
   hookContextBytes: null,

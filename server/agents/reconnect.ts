@@ -1,7 +1,7 @@
 /**
  * Reconnecting resumed sessions, taking moved conversations' pages, reviving
  * down servers at prompt/start hooks, and migrating running servers to the
- * active Leaf copy.
+ * active Leaf copy and to the process of the session that holds the page.
  */
 import {
   Clock,
@@ -41,7 +41,12 @@ import type { DeliveryWriteError } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { agentFindings } from "./page-ops";
-import { type PageClaim, type ResolvedClaim, inOtherTerminal } from "./schemas";
+import {
+  type PageClaim,
+  type ResolvedClaim,
+  inOtherTerminal,
+  terminalPid,
+} from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isSessionLive } from "./sessions";
 
@@ -164,8 +169,9 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             if (yield* fileLock.probeHeld(pathService.join(canonical, VIEWER_LOCK)))
               return false;
 
-            const current = yield* isRunningLeaf(running.runtime);
-            if (current) return false;
+            const servedHere =
+              running.session === undefined || running.session === harness.session;
+            if (servedHere && (yield* isRunningLeaf(running.runtime))) return false;
             const runtimePath =
               typeof running.runtime["path"] === "string"
                 ? running.runtime["path"]
@@ -372,7 +378,12 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           owner !== undefined &&
           !Equal.equals(holder, owner)
         ) {
-          yield* sessions.takeUp(record, owner);
+          const pid = terminalPid(holder);
+          const running =
+            pid !== undefined &&
+            inOtherTerminal(holder, owner) &&
+            (yield* harnesses.ownerLives({ kind: "pid", pid }, record, record.id));
+          yield* sessions.takeUp(record, owner, { running });
           if (record.providerNamedTurns) {
             yield* sessions.recordHookSeen(harness.session);
           }

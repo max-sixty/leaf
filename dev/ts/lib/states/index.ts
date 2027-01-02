@@ -135,6 +135,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-sessions", "fleet", fleet.fleetSessions, {
     region: ".lf-fleet-list",
   }),
+  makeState("work-by-goal", "work-review", widgets.workByGoal, {
+    region: "#wr-plan-view",
+  }),
+  makeState("work-folds-open", "work-review", widgets.workFoldsOpen, {
+    region: "#wr-work",
+  }),
   makeState("inbox-queue", "inbox", inbox.inboxQueue, {
     region: "#inbox",
   }),
@@ -172,6 +178,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: ".lf-about-dialog",
   }),
   makeState("page-place", "feature-gallery", panel.pagePlace, {
+    region: ".lf-page-views",
+  }),
+  makeState("page-time", "feature-gallery", panel.pageTime, {
     region: ".lf-page-views",
   }),
   makeState("page-life", "feature-gallery", panel.pageLife, {
@@ -330,6 +339,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     { region: "#comparison-policy" },
   ),
   makeState("threads-returning", "ship-review", panel.threadsReturning, {
+    region: ".lf-fp-opened",
+  }),
+  makeState("threads-none-open", "alert-review", panel.threadsNoneOpen, {
     region: ".lf-fp-opened",
   }),
   makeState("threads-drafts", "ship-review", panel.threadsDrafts, {

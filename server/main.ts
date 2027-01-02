@@ -14,7 +14,7 @@ const rawArgs = process.argv.slice(2);
 const main = async () => {
   if (handleFastMainFlags(rawArgs)) return;
   // A command ends before the code that Bun would optimize pays for its compiling.
-  if (rawArgs[1] !== "_serve") Bun.unsafe.setJITPolicy(8);
+  if (rawArgs[1] !== "_serve" && rawArgs[1] !== "_session") Bun.unsafe.setJITPolicy(8);
 
   const first = rawArgs[0];
 
@@ -43,16 +43,16 @@ const main = async () => {
       { Cause, Effect, References },
       { runBridgeClient, runBridgeServe },
       { LiveBridgeLayer },
-      { writeFdLineQuiet },
       { runMain },
+      { writeFdLineQuiet },
       { sandboxRefusal },
     ] = await Promise.all([
       import("@effect/platform-bun"),
       import("effect"),
       import("./agents/bridge"),
       import("./agents/live-layer"),
-      import("./platform/fs-ops"),
       import("./platform/run-main"),
+      import("./platform/fs-ops"),
       import("./platform/sandbox"),
     ]);
 
@@ -63,18 +63,17 @@ const main = async () => {
         const exitCode = yield* runBridgeClient(args);
         if (exitCode !== 0) process.exitCode = exitCode;
       }).pipe(
-        // Ahead of the report, since making the state home can fail too.
         Effect.provide(LiveBridgeLayer),
+        Effect.catchTag("RefusedError", (refused) => {
+          process.exitCode = 1;
+          return sandboxRefusal(refused).pipe(
+            Effect.flatMap((worded) =>
+              writeFdLineQuiet(2, `leaf: ${worded ?? refused.reason}`),
+            ),
+          );
+        }),
         Effect.tapCause((cause) =>
-          Cause.hasInterruptsOnly(cause)
-            ? Effect.void
-            : sandboxRefusal(Cause.squash(cause)).pipe(
-                Effect.flatMap((refusal) =>
-                  refusal === undefined
-                    ? Effect.logError(cause)
-                    : writeFdLineQuiet(2, `leaf: ${refusal}`),
-                ),
-              ),
+          Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
         ),
         Effect.provideService(References.LogToStderr, true),
         Effect.provide(BunServices.layer),

@@ -85,7 +85,7 @@ import { typesText } from "../dom/focus-targets.js";
 import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { PageModes, type PageMode, type PageModesService } from "../dom/page-modes.js";
+import { PageModes, type PageModesService } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -107,6 +107,7 @@ import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
+import { pointedPassage } from "../readings/reading-place.js";
 import { recentPlaceInput, underPointer } from "../readings/user-place.js";
 import {
   captureCarry,
@@ -481,18 +482,10 @@ export const comparisonAtom = Atom.make((get): Comparison | null => {
   return loaded?.base === base ? loaded : null;
 });
 const NO_CHANGES: readonly Change[] = Object.freeze([]);
-/** What the comparison has selected, which the picker shows lit (version-picker.js): the
- *  base asked for or standing, and whether its marks are on. */
-export type ComparisonSelection = Readonly<{
-  base: ComparisonBase | null;
-  on: boolean;
-}>;
+/** The base asked for, loading or standing, which the picker shows lit
+ *  (version-picker.js). */
 export const selectedBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
   (get) => get(comparedWith.atom)?.base ?? null,
-);
-export const comparisonSelectionAtom: Atom.Atom<ComparisonSelection> = Atom.make(
-  (get) =>
-    Object.freeze({ base: get(selectedBaseAtom), on: get(comparisonAtom) !== null }),
 );
 export const comparisonBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
   (get) => get(comparisonAtom)?.base ?? null,
@@ -629,14 +622,6 @@ const compareWith = (request: ComparisonRequest | null) =>
     comparedWith.set(request);
     openedKey.set(null);
   });
-
-// The one way a comparison starts, from a row's Compare or from the return notice's Show
-// changes (host/since-seen.js). It states a base rather than toggling
-// one — the toggle is each press's own reading of it.
-const changesMode: PageMode = {
-  id: "changes",
-  ended: () => compareWith(null),
-};
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
  * the revision being read when the count is in. */
@@ -780,11 +765,11 @@ export type VersionsService = Readonly<{
   captureView: VersionContinuity["captureView"];
   /** What a departure carries of the page's controls (records/history.js). */
   captureControls: () => ReturnType<VersionContinuity["departing"]>;
-  /** Start comparing the live page with `base`. */
+  /** Start comparing the live page with `base`, and take the user to it. */
   showComparison: (base: ComparisonBase) => void;
   /** End any standing comparison. */
   endComparison: (options?: { spoken?: boolean }) => void;
-  /** Toggle or switch comparison to the listed `revision`. */
+  /** Toggle or switch comparison to the listed `revision`, under the list it's in. */
   pressComparison: (revision: number) => void;
   /** Show the live latest revision: install over holds on live pages, or navigate from pinned. */
   showLatest: () => void;
@@ -829,10 +814,14 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           errors: yield* Errors,
         }).pipe(Effect.forkScoped({ startImmediately: true }));
 
-        function showComparison(base: ComparisonBase) {
+        // The one way a comparison starts: from a row's Compare, whose list stays
+        // (`keepsView`), or from the return notice's Show changes (host/since-seen.js),
+        // which takes the user to the page. It states a base rather than toggling one — the
+        // toggle is each press's own reading of it.
+        function showComparison(base: ComparisonBase, { keepsView = false } = {}) {
           // Claim the shared page-mode slot before starting the comparison so any other
           // page mode exits and open views yield (`dom/page-modes.js`).
-          modes.enter(changesMode);
+          modes.enter({ id: "changes", keepsView, ended: () => compareWith(null) });
           compareWith({
             base,
             load: Atom.make(
@@ -863,7 +852,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           if (!entry) return;
           if (registry.get(selectedBaseAtom)?.revision === entry.revision)
             endComparison();
-          else showComparison(revisionBase(entry));
+          else showComparison(revisionBase(entry), { keepsView: true });
         };
         function showLatest() {
           if (!registry.get(runtimeAtoms.active)) return;
@@ -989,7 +978,8 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         ): Install {
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
-          const view = continuity.captureView();
+          const captured = continuity.captureView();
+          const view = { ...captured, pointed: pointedPassage(captured.page) };
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();
@@ -1093,7 +1083,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
-                  continuity.restoreView(view, currentIntent);
+                  await continuity.restoreThroughRevision(view, currentIntent);
                   restoreCarryScroll();
                   const control = underPointer();
                   unseen =

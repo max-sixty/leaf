@@ -52,11 +52,17 @@
       "effect/socket": [
         "./effect.js"
       ],
+      "image-size": [
+        "./effect.js"
+      ],
       "js-yaml": [
         "./effect.js"
       ],
       "markdown-it": [
         "./markdown-it.js"
+      ],
+      "markdown-it-cjk-friendly": [
+        "./markdown-it-cjk-friendly.js"
       ],
       "markdown-it-task-lists": [
         "./markdown-it-task-lists.js"

@@ -215,6 +215,37 @@ Recheck: tag `a pin in a pane paints in the frame its target scrolls`
 `--project=webkit-main`, where it fails. Once it passes, `onPage` and `standsInDocument`
 can go, and paint, boxes and cards can be anchored everywhere.
 
+### A box anchored inside a scroller, in Chromium 158
+
+An absolutely positioned box anchored to something inside a scroller, whose containing
+block stands outside that scroller, is drawn where its anchor is, but once the scroller
+has scrolled after the first frame, the box also lengthens the scroll of the box around
+its containing block by where its anchor would stand unscrolled. That outer box can then
+be scrolled, and Chrome on Android scrolls it to show a focused field as the keyboard
+rises. Fleet's way back to the latest message did this to Fleet's box and its bar. So
+the chat clips what overflows it (`.lf-fleet-chat`, `packages/fleet/defaults.css`). Seen
+in Playwright's Chromium 149 (build 1228) and 158 (build 1254) on January 2, 2027, and
+in Chrome 149 on Android. Chromium 161 (build 1260) counts only where the box is drawn.
+
+Recheck: in a fixed box 300px tall with `overflow: auto`, put a `position: relative`
+box holding a 300px scroller whose content ends in an element named `--a`, followed by
+a `position: absolute` sibling with `position-anchor: --a` and
+`inset-block-end: anchor(top)`. After a frame, scroll the scroller to its end and, after
+another frame, read the fixed box's `scrollHeight`, which stays 300 where the gap is
+closed. Once the released Chrome, on Android too, keeps it 300, take the chat's `overflow:
+clip` out.
+
+### A stretched iframe in WebKit
+
+A sample opened with Expand gets its width by stretching across a column flex box. The
+first press inside it dropped that width to an iframe's own 300px, so the release landed
+on something else and picked nothing. Stating the width ends it
+(`browser/styles/components/sample.css`, `.lf-sample-view:modal .lf-sample-frame`). Seen
+in Playwright's WebKit 2413 on a Mac on January 1, 2027, and not in the same build on
+Linux; a plain page with the same boxes keeps the width, so what sets it off isn't known.
+Recheck on a Mac: take the width out and run
+`a press inside a full view sample leaves the sample its width` in WebKit.
+
 ### An anchor inside an SVG foreignObject in Chromium
 
 A box anchored to HTML inside an SVG `<foreignObject>` takes its `anchor()` fallback,
@@ -436,6 +467,16 @@ once the outline's corners are round.
 Firefox lacks `text-wrap-style: pretty`, so a paragraph in the reading face can end on
 one word. Left as it is, and it needs no change once Firefox supports the value.
 
+### A long formula in WebKit
+
+WebKit keeps a `<math>` on one line whatever its CSS says, so a long formula among words
+ran past the column and the page scrolled sideways. There Leaf gives each row that Temml
+ends at a place to break a `<math>` of its own (`browser/runtime/shared/formulas.ts`,
+`formulaElement`). VoiceOver in Safari then reads the pieces one by one, as separate
+formulas, short formulas included. Recheck: in a
+200px box, put a `<math>` with `display: inline-flex; flex-wrap: wrap` and twenty
+`<mrow>`s, and read its width.
+
 ### A stroked line's box in Chromium and WebKit
 
 Chromium and WebKit measure an SVG shape without its stroke, so a part drawn as one
@@ -483,7 +524,9 @@ tint's runs, so a sent message's card takes its full size in one frame rather th
 into it. It takes an element whose unlayered `all: revert-layer`, which the chrome's guard
 puts on everything in it (`chrome-guard.css`), rolls back to a layered rule that holds a
 `var()`, as the theme's `:where(*)` does. Left as it is, since the card ends where it would
-have. Recheck: with `@layer x { div { padding: var(--p, 0px) } }` and an unlayered
+have, and the height plays only if the tint is held still until the card has grown and
+starts then, which the message's tint and the thread's unfold would each have to know of
+the other. Recheck: with `@layer x { div { padding: var(--p, 0px) } }` and an unlayered
 `div { all: revert-layer }`, animate `--n` and `block-size` on one `div`, and read its
 height halfway.
 
@@ -624,7 +667,8 @@ padding from buttons.
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
   message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and a
-  block's anchor name is written into its style (`records/block-controls.ts`).
+  block's anchor name is written into its style (`records/block-controls.ts`). A picture
+  takes its room only once it loads (`base.css`).
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
   positioned (`packages/default/styles/options.css`).
@@ -723,6 +767,13 @@ it is: `visibleFocus` (`dom/focus.ts`) takes the browser's answer. Recheck on
 `examples/review-a-plan.html`: click the first margin marker, press Shift, and read
 whether the card's `.lf-page-thread` matches `:focus-visible`.
 
+### A radio reached by its arrows in WebKit
+
+WebKit doesn't match `:focus-visible` on a radio that an arrow key chose, even where Tab
+brought the user to the group, so the ring goes at the first arrow. Left as it is, since
+the filled radio is the one that holds focus. Recheck on two radios of one name: focus the
+first, press ArrowDown, and read whether the focused one matches `:focus-visible`.
+
 ### A tap's click held or dropped on an iPhone
 
 WebKit on an iPhone holds a tap's click while it looks for anything the tap may have
@@ -757,6 +808,24 @@ page's own words is a span with a role (`browser/runtime/lib/controls.ts`,
 `selectableAttributes`). Recheck by double-clicking a word in a `<button>` styled
 `user-select: text` and reading the selection.
 
+### A drag that ends in a formula in WebKit
+
+A formula's `<math>` stands in a shadow tree, and WebKit ends a selection dragged into
+one at the words before it, on the page as in what Leaf quotes. A drag past the formula
+takes it whole, as in every browser. Left as it is. Recheck: drag from a word into the
+middle of a formula and read what is highlighted.
+
+### `:nth-child(1 of …)` inside `:has()` in WebKit
+
+A nested rule that asks `:has(> :nth-child(1 of S))` can make each `innerHTML` WebKit sets
+read the whole page again, even on a page the rule matches nothing in. One such rule took
+5ms to 35ms for each changed line of an open diff, which froze the page for 40 seconds
+when the user opened every file of a 46-file patch. To ask for one child, pair
+`:has(> S)` with `:not(:has(> S ~ S))` (`packages/default/styles/tabs.css`). Seen in
+Playwright's WebKit 2413 on January 2, 2027. Recheck on a plain page with 8,000 rows: time
+`innerHTML` on one of them with and without
+`x-tabs[flow="page"] { & > x-tab:has(> :nth-child(1 of :not(b))) { &:not([hidden]) { display: flex } } }`.
+
 ### A focused field inside `:has()` in WebKit
 
 When focus moves into a shadow tree, WebKit doesn't look again at a rule that finds the
@@ -767,6 +836,15 @@ ring until the user typed. WebKit does follow a custom state there, so the field
 matches while a press in the field's light tree has focus. Recheck: give
 `div:has(x-field:focus)` an outline, focus an editable box in the shadow root of an
 `x-field` inside the `div`, and read the outline.
+
+### Selected words when focus moves in WebKit
+
+WebKit takes the selection off the page's words when anything outside them takes focus, by
+Tab or from a script. So words a user selected in Safari are no longer selected
+once a layer Leaf opened with `?` has closed, where Chromium and Firefox still have them. A
+comment or reaction begun on them keeps its passage. Left as it is, since Tab and the
+browser's own focus do it too. Recheck: select a paragraph, call `focus()` on a button
+after it, and read `getSelection().toString()`.
 
 ### A selection written during focus in WebKit
 
@@ -789,9 +867,9 @@ ended with the error `network`. Real speech was never transcribed in a test (Oct
 ### NVDA's reading of a page as it opens
 
 NVDA starts reading a page aloud as soon as the browser reports it loaded. Leaf's page
-has no words yet then, since they arrive in the source template and are drawn by
-script (`server/serving/delivery.ts`, `#lf-source`), so NVDA reads the address and
-stops. It does the same on a plain page that shows its words a second after loading,
+gives it no words yet then, since the copy that shows first is `inert`
+(`runtime/first-paint.ts`) and the runtime draws the rest later, so NVDA reads the
+address and stops. It does the same on a plain page that shows its words a second after loading,
 and `aria-busy` on that page until its words were drawn didn't change it. Leaf leaves
 this as it is. Heard with NVDA 2026.3 in Chrome on December 26, 2026. Recheck on that
 plain page: the gap closes when NVDA reads its words without a key.
@@ -826,6 +904,14 @@ fragment's `hidden="until-found"` target. `browser/runtime/records/history.ts`
 update. `test_back_to_a_fragment_the_page_has_hidden_since_lands_on_it` covers it in
 Chromium and Firefox. Recheck: intercept a traversal, scroll in the handler, and read
 the offset after `popstate`.
+
+### The kind of an arrival in WebKit
+
+After Back or Forward from `about:blank`, WebKit 27.2 gives the arriving document's
+`navigation.activation.navigationType` as `replace`, where other browsers say `traverse`.
+Every engine's `performance.getEntriesByType("navigation")[0].type` says `back_forward`,
+so `records/document-arrival.ts` reads that first. Recheck: open a page, go to
+`about:blank`, go Back, and read both.
 
 ### Firefox restores a reload's offset after a press
 
@@ -904,6 +990,13 @@ as `d`, is lost during that scroll or cuts it short. Left as it is. Build 2405 s
 one, so the gap may have closed; Safari itself hasn't been tried. Recheck by counting
 `scrollend` events across one PageDown there.
 
+### A press on a label whose handler scrolls in WebKit
+
+WebKit focuses a label's control after the click's listeners have run, and scrolls the page
+back to it. So a radio or checkbox whose page script goes elsewhere in answer, as
+`location.hash = "far"` does, stays put when pressed by its words. Pressed on its mark, it
+goes. Left as it is, since a page without Leaf does the same.
+
 ### Native reveal bounded to its scroller
 
 Firefox's `scrollIntoView({container: "nearest"})` also moves an outer scroller, so Leaf
@@ -929,6 +1022,40 @@ to this.
 WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a plain
 page: scroll past a tall box, hide it, and read whether the text moved, with and without
 `<div style="position: fixed; left: anchor(--none, 50%)">`.
+
+The same loss moves a list that scrolls by itself, such as Page Map's, as its first change
+above the reader arrives after a scroll. A layout of its own run at the list's `scrollend`
+keeps the place.
+
+### A layout during a scroll event in WebKit
+
+Once a layout runs while WebKit sends a box's `scroll` event, as one does where a listener
+reads `scrollTop`, WebKit holds nothing in that box still again: whatever grows above the
+reader moves the page under them. A comment in WebKit's own source says so
+([`adjustScrollPositionForAnchoring`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/scrolling/ScrollAnchoringController.cpp)).
+Leaf's own listeners read layout so on every page, and a page's script can. Recheck on a
+plain page: add `addEventListener("scroll", () => scrollY)`, scroll with the wheel past a
+box, make the box taller, and read whether the text moved.
+
+### Scroll anchoring to a moving block in WebKit
+
+Where a script scrolls, reads the layout and then animates a block's `translate` with
+`overflow-anchor: none` in the same keyframes, WebKit can keep that block as the page's
+anchor and scroll by the distance it was moved. Chromium and Firefox let it go. So the
+dial's blocks glide under `overflow-anchor: none` on the dial itself
+(`packages/detail/widgets/dial.ts`, `glide`). Not reproduced on a page without Leaf.
+Recheck: put `overflowAnchor` on each block's keyframes there, and run "a turn that glides
+keeps the place in every engine" in WebKit.
+
+### A size container's first layout in WebKit
+
+WebKit lays out an element with `container-type` once without anything in it, and then
+again with its content. So where a change hides one such box and shows another, the page
+is short for the first layout, and a page scrolled further than that leaves it is taken
+up, often to its top, as by pressing a tab of an `<lf-tabs>` or picking a recording in an
+`<lf-trace-compare>`. Recheck: on a page scrolled 250px, set `hidden` on a `div` and clear
+it on another, each holding a `container-type: inline-size` box of 1,300px at the page's
+end, and read `scrollY`.
 
 ### Percentage scroll margins in Chromium
 

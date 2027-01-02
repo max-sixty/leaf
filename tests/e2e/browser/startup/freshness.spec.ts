@@ -477,7 +477,9 @@ test("a page asks its source before reloading, and retries a failed startup modu
       );
     } else {
       await expect(
-        retryPage.getByText("Leaf couldn’t start, because this browser didn’t load its"),
+        retryPage.getByText(
+          "Leaf couldn’t start, because this browser didn’t load its",
+        ),
       ).toBeVisible();
       for (let i = 0; i < 3; i += 1) await retryPage.clock.runFor(1_000);
       expect(rounds).toEqual([]);

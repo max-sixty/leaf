@@ -283,13 +283,13 @@ describe("platform/launcher (bin/leaf)", () => {
       for (const [command, launches] of [
         // What a harness runs at an event, holding the turn while it does.
         ["hook --harness claude-code --if-claimed", false],
+        ["hook --harness claude-code", false],
         ["hook --harness codex", false],
         ["hook --harness antigravity --if-claimed", false],
         ["hook --harness claude-code --if-claimed --watch", false],
-        // What holds up nothing, and what the agent asked for: Claude Code's hook before a
-        // `leaf` command, which starts the bridge a sandboxed first command needs.
-        ["hook --harness claude-code", true],
-        ["hook --harness claude-code --if-claimed --pages", true],
+        ["hook --harness claude-code --if-claimed --pages", false],
+        // What the agent asked for.
+        ["hook --harness claude-code --before-leaf", true],
         ["page check demo", true],
       ] as const) {
         const stateHome = path.join(yield* tempDir, "state");
@@ -313,6 +313,7 @@ describe("platform/launcher (bin/leaf)", () => {
 
   it.live("bin/leaf runs every command on Bun, bridging those in a sandbox", () =>
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
       const dir = yield* tempDir;
       const project = path.join(dir, "plugin");
       const launcher = yield* copyLauncher(project);
@@ -386,8 +387,20 @@ describe("platform/launcher (bin/leaf)", () => {
         assert.deepStrictEqual(yield* bunSaw(args), [unset, ...start, ...args]);
       }
 
-      // 3. `_watch-rewake` launches the background watch directly on Bun.
-      const watch = "hook --harness claude-code --if-claimed --watch".split(" ");
+      // 3. The follower and the watch start only a thin client of the session's process.
+      const XDG_STATE_HOME = path.join(dir, "state");
+      yield* fs.makeDirectory(path.join(XDG_STATE_HOME, "leaf"), { recursive: true });
+      const hook = ["hook", "--harness", "claude-code", "--if-claimed"];
+      for (const mode of ["--pages", "--watch"]) {
+        assert.deepStrictEqual(yield* bunSaw([...hook, mode], { XDG_STATE_HOME }), [
+          unset,
+          ...isolated,
+          `${project}/hooks/scripts/session-client.ts`,
+          ...hook,
+          mode,
+        ]);
+      }
+      const watch = [...hook, "--watch"];
       assert.deepStrictEqual(yield* bunSaw(["_watch-rewake", ...watch]), [
         unset,
         ...isolated,

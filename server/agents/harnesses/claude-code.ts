@@ -66,7 +66,6 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
     "CLAUDE_CODE_HOST_SESSION_ID",
   ],
   deliveryAck: "transcript",
-  updatesInPlace: false,
   adapter: false,
   stopContinues: false,
   hookContextBytes: 9_990,
@@ -114,6 +113,8 @@ const ClaudeRegistryEntrySchema = Schema.fromJsonString(
   Schema.Struct({
     sessionId: Schema.String,
     pid: Schema.Int,
+    startedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
+    promptedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     statusUpdatedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     status: Schema.optional(Schema.NullOr(Schema.String)),
     name: Schema.optional(Schema.NullOr(Schema.String)),
@@ -513,7 +514,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
-        return { state: mapped, since: DateTime.formatIso(instant.value) };
+        const starting = (current.promptedAt ?? Infinity) > current.statusUpdatedAt;
+        return {
+          state: mapped,
+          since: DateTime.formatIso(instant.value),
+          ...(starting && current.startedAt != null && { starting: current.startedAt }),
+        };
       });
 
     const readCalls = makeClaudeTranscripts(fs);

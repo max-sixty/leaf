@@ -474,6 +474,12 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
+  .lf-fleet-sub-text mark {
+    background: none;
+    color: var(--lf-ink);
+    font-weight: 600;
+  }
+
   .lf-fleet-unpark-btn {
     flex: none;
     margin-inline-end: var(--lf-sp-1);

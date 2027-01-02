@@ -45,7 +45,11 @@ import { DocumentConfig, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { scopeNaming, type WidgetIdentity } from "../state/widget-output.js";
 import type { Wrote } from "../records/pending/dispatch.js";
-import type { ApiContracts, ServedFileSnapshot } from "../../types/contract.js";
+import type {
+  ApiContracts,
+  ServedFileSnapshot,
+  ServedFoundPage,
+} from "../../types/contract.js";
 import { exceptionError } from "../shared/exception.js";
 
 /** What became of a recorded gesture. */
@@ -268,6 +272,25 @@ export class AnswerQuestion extends Command.Service<AnswerQuestion>()(
   },
 ) {}
 
+/** Find pages of this machine, ended ones too, by any words they hold or ever held: their
+ *  titles, text and threads. Each comes with the passage that matches best, whose text
+ *  has U+0001 before and U+0002 after each matching word. */
+export type FoundPage = ServedFoundPage;
+export class FindPages extends Command.Service<FindPages>()("leaf/FindPages", {
+  args: { query: Schema.String },
+  success: Schema.declare((value): value is readonly FoundPage[] =>
+    Array.isArray(value),
+  ),
+  error: Failure,
+}) {}
+
+/** Serve a page `FindPages` found that `LivePages` doesn't list, and get its address. It
+ *  is served until the next one is opened. */
+export class OpenFoundPage extends Command.Service<OpenFoundPage>()(
+  "leaf/OpenFoundPage",
+  { args: { page: Schema.String }, success: Schema.String, error: Failure },
+) {}
+
 export class ReadFile extends Command.Service<ReadFile>()("leaf/ReadFile", {
   args: { binding: Schema.String },
   success: BoundFile,
@@ -296,6 +319,8 @@ export type LeafServices =
   | Generate
   | FetchFromConnection
   | AnswerQuestion
+  | FindPages
+  | OpenFoundPage
   | ReadFile
   | SaveFile;
 
@@ -405,6 +430,20 @@ const hostRequestLayers = Layer.unwrap(
               ? error
               : new HostRequestError({ message: "Leaf’s server did not answer" }),
         ).pipe(answerTurn.withPermits(1), Effect.asVoid),
+      ),
+      FindPages.toLayer(({ query }) =>
+        liveRequest(
+          "POST /api/find",
+          { body: { query }, what: "search" },
+          "Pages can be searched from a live page.",
+        ).pipe(Effect.map(({ pages }) => pages)),
+      ),
+      OpenFoundPage.toLayer(({ page }) =>
+        liveRequest(
+          "POST /api/pages/:key/open",
+          { params: { key: page }, what: "page" },
+          "Another page can be opened from a live page.",
+        ).pipe(Effect.map(({ url }) => url)),
       ),
       // The server answers a binding the page lacks as no file, keeping the console clean
       // for a designed state; the editor still shows it as unavailable.

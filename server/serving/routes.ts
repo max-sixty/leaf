@@ -190,6 +190,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           keyed: false,
           noteEventFindings: undefined,
           runScript: undefined,
+          finder: undefined,
           extraHead: undefined,
           assetRoot: sampleAsset,
         };
@@ -673,6 +674,34 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           SchemaError: () => jsonError("That page's server didn't answer", 502),
         }),
       ),
+      { uninterruptible: true },
+    );
+
+    yield* router.add(
+      "POST",
+      "/api/find",
+      Effect.gen(function* () {
+        const { finder } = yield* PageRequest;
+        if (finder === undefined) return yield* notFound;
+        const { query } = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/find"].request,
+          "a search gives its words",
+        );
+        const pages = yield* finder.find(query);
+        return jsonFor(API_ENDPOINTS["POST /api/find"].response, { pages });
+      }),
+    );
+
+    yield* router.add(
+      "POST",
+      "/api/pages/:key/open",
+      Effect.gen(function* () {
+        const { finder } = yield* PageRequest;
+        const { key } = yield* HttpRouter.params;
+        if (finder === undefined || key === undefined) return yield* notFound;
+        const url = yield* finder.open(key);
+        return jsonFor(API_ENDPOINTS["POST /api/pages/:key/open"].response, { url });
+      }).pipe(catchRefused(409)),
       { uninterruptible: true },
     );
 

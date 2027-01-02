@@ -52,6 +52,8 @@ import { randomHex, shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
+import { makeFinder } from "./find";
+import { knownPages } from "./known-pages";
 import { pressCommand } from "./packages";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
@@ -624,36 +626,6 @@ export interface ManagedServerHandle extends PageServerHandle {
   readonly waitUntilEnded: Effect.Effect<string>;
 }
 
-/**
- * Every page the state home knows: those in its own `pages/` and those a session claimed,
- * whether or not a server runs for them, and any other page whose server is up.
- */
-export const knownPages = Effect.fn("hosting.knownPages")(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const home = yield* StateHome;
-  const none = Effect.orElseSucceed((): ReadonlyArray<string> => []);
-  const own = yield* fs.readDirectory(home.pagesDir).pipe(none);
-  const claimed = yield* (yield* Claims).list().pipe(
-    Effect.map((claims) => claims.map(({ claim }) => claim.page)),
-    none,
-  );
-  const listed = yield* (yield* Presence).neighborCandidates.pipe(
-    Effect.map((candidates) => candidates.map(({ page }) => page)),
-    none,
-  );
-  const pages = [
-    ...own.map((name) => pathService.join(home.pagesDir, name)),
-    ...claimed,
-    ...listed,
-  ];
-  return new Set(
-    yield* Effect.forEach(pages, (page) =>
-      canonicalPath(page).pipe(Effect.orElseSucceed(() => page)),
-    ),
-  );
-});
-
 /** The Leaf this process serves with, as it was when the process read it. */
 export const servingLeaf = Effect.gen(function* () {
   const { producer } = yield* ServingRuntime;
@@ -735,6 +707,8 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       );
     };
 
+    const finder = yield* makeFinder(canonicalDir, { ...serviceOptions, token });
+
     yield* judgePage(canonicalDir);
     const superseded = new ServerSupersededError({
       message: `${canonicalDir}'s server was stopped or replaced while starting`,
@@ -758,6 +732,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
         token,
         serverId,
         runScript,
+        finder,
       }).pipe(
         Scope.provide(listening),
         Effect.mapError((err) =>

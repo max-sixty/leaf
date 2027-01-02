@@ -851,6 +851,37 @@ export const ServedPagesEvent = named(
   "The data of a `pages` event on the stream `GET /api/stream?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
 );
 
+const ServedFoundPage = named(
+  "FoundPage",
+  Schema.Struct({
+    page_key: Schema.String,
+    title: Schema.String,
+    ts: Schema.String,
+    missing: NonNegativeInt,
+    passage: Schema.Struct({
+      voice: Schema.Literals(["title", "user", "agent", "heading", "page"]),
+      text: Schema.String,
+      ts: Schema.NullOr(Schema.String),
+      target: Schema.NullOr(Schema.String),
+      thread: Schema.NullOr(Schema.String),
+    }),
+  }),
+  "A page of this machine, live or ended, that a search found (`pages/find.ts`): its key as a live page's listing gives it, its title, when the user or the agent last did something there, how many of the search's words it holds nowhere, and the passage that matches best. The passage says whose words it is, its text with U+0001 before and U+0002 after each matching word, when it was said, and the element or the thread to go to for it.",
+);
+export type ServedFoundPage = typeof ServedFoundPage.Type;
+
+export const ServedFindResponse = named(
+  "FindResponse",
+  Schema.Struct({ pages: Schema.Array(ServedFoundPage) }),
+  "The response `POST /api/find` gives, best match first.",
+);
+
+export const ServedOpenedPage = named(
+  "OpenedPage",
+  Schema.Struct({ url: BrowserUrl }),
+  "The response `POST /api/pages/:key/open` gives: where a page with no server of its own is now served, until another is opened.",
+);
+
 export const ServedRefusal = named(
   "Refusal",
   Schema.Struct({ error: Schema.String }),

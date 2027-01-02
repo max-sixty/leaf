@@ -88,9 +88,11 @@ export {
   AnswerQuestion,
   ComposeThread,
   FetchFromConnection,
+  FindPages,
   Generate,
   Invoke,
   Navigate,
+  OpenFoundPage,
   OpenThread,
   ReadFile,
   RecordAction,
@@ -98,6 +100,7 @@ export {
   ThreadAction,
   UndoAction,
 } from "./host/leaf-services.js";
+export type { FoundPage } from "./host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./readings/widget-primitives.js";
 export type { WidgetMeta } from "./state/widget-output.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";

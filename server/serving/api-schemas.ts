@@ -28,8 +28,10 @@ import {
   ServedEventsResponse,
   ServedFileResponse,
   ServedFileSnapshot,
+  ServedFindResponse,
   ServedLlmResponse,
   ServedMediaResponse,
+  ServedOpenedPage,
   ServedRefusal,
   ServedSampleReleaseResponse,
   ServedSampleResponse,
@@ -91,6 +93,8 @@ const WriteDraftPayloadSchema = Schema.Struct({
 });
 export type WriteDraftPayload = typeof WriteDraftPayloadSchema.Type;
 
+const FindRequestSchema = Schema.Struct({ query: Schema.String });
+
 export const ServedAnswerOrRefusal = Schema.Union([
   ServedAnswerResponse,
   ServedRefusal,
@@ -109,6 +113,8 @@ export const API_ENDPOINTS = {
   "GET /api/files/:name": { response: ServedFileResponse },
   "POST /api/event": { response: ServedEventResponse },
   "POST /api/answer": { request: OutsideAnswer, response: ServedAnswerResponse },
+  "POST /api/find": { request: FindRequestSchema, response: ServedFindResponse },
+  "POST /api/pages/:key/open": { response: ServedOpenedPage },
   "POST /api/pages/:key/answer": {
     request: OutsideAnswer,
     response: ServedAnswerResponse,
@@ -140,6 +146,7 @@ const API_REQUEST_SCHEMAS = {
   ConnectionRequest: ConnectionRequestSchema,
   SaveFileRequest: SaveFilePayloadSchema,
   AnswerRequest: OutsideAnswer,
+  FindRequest: FindRequestSchema,
   SampleRequest: SamplePostSchema,
   DraftRequest: WriteDraftPayloadSchema,
   ReaderRequest: ReaderPayloadSchema,

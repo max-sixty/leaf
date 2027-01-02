@@ -7,6 +7,7 @@ import {
   Context,
   type Deferred,
   Effect,
+  type PlatformError,
   Predicate,
   Result,
   Schema,
@@ -22,10 +23,19 @@ import type { PageSource, PageSourceError } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
 import { BODY_TOO_LARGE, READ_ONLY_MESSAGE, requireJsonContentType } from "./security";
-import { ServedRefusal } from "./served-state";
+import { type ServedFoundPage, ServedRefusal } from "./served-state";
 
 /** Start the script of the package declaring `run.tag` for the logged event `id`. */
 export type RunScript = (run: ScriptRun, id: string) => Effect.Effect<void>;
+
+/** Looks through this machine's pages for one, and opens one whose server has ended. */
+export interface PageFinder {
+  readonly find: (
+    query: string,
+  ) => Effect.Effect<ReadonlyArray<ServedFoundPage>, PlatformError.PlatformError>;
+  /** The address the page named `key` is served at. */
+  readonly open: (key: string) => Effect.Effect<string, RefusedError | PageSourceError>;
+}
 
 export interface PageRequestContext {
   readonly source: PageSource;
@@ -45,6 +55,8 @@ export interface PageRequestContext {
   /** Runs the scripts of the page's packages, on the server of a page the user keeps. A
    *  preview, a sample, a copy and a hosted page have none, so a press there runs none. */
   readonly runScript?: RunScript | undefined;
+  /** Given where `runScript` is, since a copy of a page stands apart from the machine. */
+  readonly finder?: PageFinder | undefined;
   /** Says that a browser is still there, for a response that outlasts its request. */
   readonly noteRequest?: Effect.Effect<void> | undefined;
   /** Holds `viewer.lock` for its scope, on a request from a tab to this machine's server. */

@@ -111,7 +111,7 @@ import {
   type HostBase,
 } from "/runtime/lib/same-host-url.js";
 import type { Atom } from "/vendor/effect-ui.js";
-import type { LivePages } from "/runtime/leaf.js";
+import type { FoundPage, LivePages } from "/runtime/leaf.js";
 import type {
   DataFleetAnswers,
   DataFleetOrder,
@@ -237,6 +237,8 @@ export type RailSection = Readonly<{
   // The entries whose rows stand: an open band's all, and a folded one's held there
   // though they now belong in another band.
   drawn: readonly RailEntry[];
+  // The pages a search found that Fleet doesn't list, since their servers have ended.
+  ended: readonly FoundPage[];
   // Running sessions holding no page Fleet lists, in the band of their own.
   sessions: readonly FleetSession[];
   /** What a band that folds is remembered by, and how many it holds. */
@@ -635,11 +637,34 @@ function pageMatches(page: FleetPage, needle: string): boolean {
   );
 }
 
+/** The found pages that hold the most of the search's words, by key. A page that holds
+ *  fewer is left out, so a filter narrows with each word. */
+export const closest = (
+  found: readonly FoundPage[],
+): ReadonlyMap<string, FoundPage> => {
+  const least = Math.min(...found.map(({ missing }) => missing));
+  return new Map(
+    found
+      .filter(({ missing }) => missing === least)
+      .map((page) => [page.page_key, page]),
+  );
+};
+
+/** The best match among an entry's pages. */
+export const foundIn = (
+  entry: RailEntry,
+  found: ReadonlyMap<string, FoundPage>,
+): FoundPage | undefined =>
+  [...found.values()].find(({ page_key }) =>
+    entry.pages.some((page) => page.page_key === page_key),
+  );
+
 /** The entries a filter's words match, in their title, how they stand or any of their
- *  pages. */
+ *  pages, or that hold a page `found` by what it says. */
 function filterEntries(
   entries: readonly RailEntry[],
   query: string,
+  found: ReadonlyMap<string, FoundPage>,
 ): readonly RailEntry[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return entries;
@@ -647,7 +672,8 @@ function filterEntries(
     (entry) =>
       entry.title.toLowerCase().includes(needle) ||
       entry.standing.text.toLowerCase().includes(needle) ||
-      entry.pages.some((page) => pageMatches(page, needle)),
+      entry.pages.some((page) => pageMatches(page, needle)) ||
+      foundIn(entry, found) !== undefined,
   );
 }
 
@@ -781,6 +807,7 @@ export function buildRailSections(
   options: {
     readonly group: RailGroup;
     readonly search: string;
+    readonly found: ReadonlyMap<string, FoundPage>;
     readonly parked: ParkedMap;
     readonly railOrder: RailOrder;
     readonly agentOrder: AgentOrder;
@@ -802,7 +829,7 @@ export function buildRailSections(
   },
 ): readonly RailSection[] {
   const { heldRequests } = options;
-  const filtered = filterEntries(entries, options.search);
+  const filtered = filterEntries(entries, options.search, options.found);
   const requests = filterRequests(options.requests, options.search).filter((request) =>
     requestJoins(request, heldRequests),
   );
@@ -831,7 +858,12 @@ export function buildRailSections(
   for (const entry of unparked) buckets[slot(entry).band].push(entry);
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
-    if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
+    if (
+      !holds.requests?.length &&
+      !holds.entries?.length &&
+      !holds.ended?.length &&
+      !holds.sessions?.length
+    ) {
       return;
     }
     sections.push({
@@ -840,6 +872,7 @@ export function buildRailSections(
       requests: [],
       entries: [],
       drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
+      ended: [],
       sessions: [],
       fold: null,
       open: true,
@@ -937,6 +970,12 @@ export function buildRailSections(
     fold: { toggle: "sessions", count: unpaged.length },
     open: searching || options.sessionsOpen,
   });
+  const listed = new Set(
+    entries.flatMap((entry) => entry.pages.map((page) => page.page_key)),
+  );
+  add("ended", "Ended", {
+    ended: [...options.found.values()].filter(({ page_key }) => !listed.has(page_key)),
+  });
   return sections;
 }
 
@@ -1000,11 +1039,12 @@ export const sectionRows = ({
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
  *  by its id, and each entry's rows (`entryRows`). */
 export const railRows = (sections: readonly RailSection[]): readonly string[] =>
-  sections
-    .flatMap(sectionRows)
-    .flatMap((row) =>
+  sections.flatMap((section) => [
+    ...sectionRows(section).flatMap((row) =>
       "pages" in row ? entryRows(row) : row.thread === null ? [] : [row.id],
-    );
+    ),
+    ...section.ended.map(({ page_key }) => page_key),
+  ]);
 
 export const visiblePagesInSections = (
   sections: readonly RailSection[],
@@ -1258,6 +1298,15 @@ export function rowSubtitle(
     dated: standingWords && standing.dated,
   };
 }
+
+/** A found page's second line: the passage that matches best, and whose words it is where
+ *  they stand in a thread. */
+export const foundLine = ({ passage: { voice, text } }: FoundPage): RowSubtitle => ({
+  text: voice === "user" ? `You: ${text}` : text,
+  voice: voice === "agent" ? "agent" : "interface",
+  tone: "default",
+  dated: false,
+});
 
 export function pageMetaParts(page: FleetPage): readonly string[] {
   const parts: string[] = [];

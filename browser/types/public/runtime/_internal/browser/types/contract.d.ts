@@ -871,6 +871,19 @@ export type ServedLivePage = ServedPageListing & {
     "page_key": string;
     "url": string;
 };
+export type ServedFoundPage = {
+    "page_key": string;
+    "title": string;
+    "ts": string;
+    "missing": number;
+    "passage": {
+        "voice": "title" | "user" | "agent" | "heading" | "page";
+        "text": string;
+        "ts": string | null;
+        "target": string | null;
+        "thread": string | null;
+    };
+};
 export type ServedVerb = {
     "unit": string;
     "detail"?: {

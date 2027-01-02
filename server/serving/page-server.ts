@@ -455,6 +455,7 @@ interface StartPageServerCommonOptions {
   readonly serverId?: string | undefined;
   readonly extraHead?: string | undefined;
   readonly runScript?: PageRequestContext["runScript"] | undefined;
+  readonly finder?: PageRequestContext["finder"] | undefined;
 }
 
 export type StartPageServerOptions = StartPageServerCommonOptions &
@@ -661,6 +662,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         token,
         shutdownSignal,
         runScript: options.runScript,
+        finder: options.finder,
         noteRequest,
         // A tab names the revision it shows. A script that follows the stream, as Fleet's
         // `order.ts` does, names none.

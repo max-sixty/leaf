@@ -1,0 +1,114 @@
+name: release
+
+# What people install is the branch `release`. Each of its commits holds what
+# `git archive` gives of one commit of `main`, which is that commit without the paths
+# `.gitattributes` leaves out, so nothing builds or edits it by hand.
+#
+# It moves by itself to the newest commit on which `main-suite` passed, once a new user's
+# first run of that commit passes too. Given a commit, a dispatch moves it there within a
+# minute, with no test:
+#
+#   gh workflow run release.yaml -f commit=SHA
+#
+# takes a mistake back, where SHA is an earlier commit of `release`, or of `main`. That
+# release stays until a dispatch with no commit, which goes back to following the suite,
+# so make that one once `main-suite` has passed with the mistake fixed. Every release is
+# a new commit on the branch, a step back included, since each harness compares commits
+# to find an update.
+on:
+  workflow_run:
+    workflows: [main-suite]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit to hand out until the next run with none (blank follows main-suite)
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+
+jobs:
+  choose:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      commit: ${{ steps.choose.outputs.commit }}
+    steps:
+      - name: Choose the commit
+        id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            held=$(gh api "$repo/commits?sha=release&per_page=1" --jq '.[0].commit.message | test("\nHeld: ")')
+            if [ "$held" = true ]; then
+              echo "The newest release was made by hand, and stays until a dispatch with no commit" >> "$GITHUB_STEP_SUMMARY"
+              exit
+            fi
+          fi
+          if [ -n "$COMMIT" ]; then
+            commit=$(gh api "$repo/commits/$COMMIT" --jq .sha)
+          else
+            commit=$(gh api "$repo/actions/workflows/main-suite.yaml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha')
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+  # Apart from `publish`, so that no dependency's script runs beside a token that can push.
+  try:
+    needs: choose
+    if: needs.choose.outputs.commit && !inputs.commit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.choose.outputs.commit }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: pnpm install --frozen-lockfile
+      - name: 🧪 A new user's first run on a bare machine
+        timeout-minutes: 15
+        run: dev/leaf-dev journey first-run
+
+  publish:
+    needs: [choose, try]
+    if: >-
+      !cancelled() && needs.choose.outputs.commit
+      && (needs.try.result == 'success' || needs.try.result == 'skipped')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.choose.outputs.commit }}
+      - name: Commit its archive to the release branch
+        env:
+          HELD: ${{ inputs.commit && 'yes' }}
+        run: |
+          tree="$RUNNER_TEMP/release"
+          mkdir "$tree"
+          git archive HEAD | tar -x -C "$tree"
+          # A release handed out again still names the commit of `main` it came from.
+          read -r source _ < "$tree/server/source/archived.txt"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/release.index"
+          git --work-tree="$tree" add --all --force "$tree"
+          files=$(git write-tree)
+          parent=()
+          if git fetch --depth=1 origin release; then parent=(-p FETCH_HEAD); fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          release=$(git commit-tree "$files" "${parent[@]}" -m "release: ${source:0:12}" -m "Source: $source${HELD:+$'\n'Held: until release.yaml runs with no commit}")
+          git push origin "$release:refs/heads/release"

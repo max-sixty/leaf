@@ -6,23 +6,31 @@ server/vendor/** linguist-generated=true
 browser/styles/vendor/** linguist-generated=true
 browser/runtime/shared/syntax-languages.js linguist-generated=true
 
-# Codex installs from GitHub's archive and reads its whole copy before each hook, so
-# the archive leaves out what an installed Leaf never reads.
+# What people install is this archive, which `.github/workflows/release.yaml` puts on the
+# `release` branch, so it leaves out what an installed Leaf never reads. Codex reads its
+# whole copy before each hook.
+AGENTS.md export-ignore
 /.agents/skills export-ignore
 /.claude export-ignore
 /.codex export-ignore
 /.config export-ignore
 /.github export-ignore
+/.pre-commit-config.yaml export-ignore
+/.rgignore export-ignore
 /build export-ignore
 /docs export-ignore
 /evals export-ignore
 /examples export-ignore
+/libraries export-ignore
 /notes export-ignore
+/oxfmt.config.ts export-ignore
+/pnpm-lock.yaml export-ignore
+/pnpm-workspace.yaml export-ignore
 /pyproject.toml export-ignore
 /tests export-ignore
 /uv.lock export-ignore
 /dev export-ignore
-/server/**/*.test.ts export-ignore
+*.test.* export-ignore
 /server/**/*test-helpers.ts export-ignore
 /server/**/__snapshots__ export-ignore
 /server/tsconfig.json export-ignore

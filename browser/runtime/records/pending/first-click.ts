@@ -31,7 +31,7 @@ type FirstClick = Readonly<{
   chosen: HTMLElement | null;
   /** The ids around the click, of which a widget's says that what it records is its own. */
   around: ReadonlySet<string>;
-  acts: (() => boolean)[];
+  acts: (() => void)[];
 }>;
 
 const isRadio = (el: Element | null): el is HTMLInputElement =>
@@ -59,8 +59,9 @@ function chosenWith(on: Element | null) {
 // Wherever the second click landed: its press can drag on past the control, whose click
 // then lands on what holds both ends, or meet other words that the first click moved there.
 function takeBack({ on, chosen, acts }: FirstClick) {
-  const undone = acts.reverse().filter((undo) => undo());
-  if (undone.length) return;
+  for (const undo of acts.reverse()) undo();
+  // One the log refused, or that was undone since, is back already.
+  if (acts.length) return;
   if (chosen && chosen !== on) chosen.click();
   else if (on instanceof HTMLElement && on.matches(TOGGLES)) on.click();
   else if (isRadio(on) && !chosen && !drawnByWidget(on)) {
@@ -107,7 +108,7 @@ export const makeFirstClick = Effect.gen(function* () {
   );
   hearInputs(() => (first = null), signal, ["keydown"]);
   return {
-    recorded: (widget: string, undo: () => boolean) => {
+    recorded: (widget: string, undo: () => void) => {
       if (first?.around.has(widget)) first.acts.push(undo);
     },
   };

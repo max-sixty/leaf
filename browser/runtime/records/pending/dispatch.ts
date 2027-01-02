@@ -128,9 +128,8 @@ export const makeCommandDispatch = Effect.gen(function* () {
     const entry = send(actionForWidget(descriptor, command, revision));
     if (!entry) return null;
     const target = deriveEventId(entry.event.attempt);
-    firstClick.recorded(
-      descriptor.id,
-      () => dispatchWidget(descriptor, { kind: "undo", target }) !== null,
+    firstClick.recorded(descriptor.id, () =>
+      dispatchWidget(descriptor, { kind: "undo", target }),
     );
     const shown = standingActs(readAtom, descriptor.id, unit).flatMap(wordsIn);
     const returned = said.filter((words) => !shown.includes(words));

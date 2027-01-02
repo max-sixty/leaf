@@ -127,7 +127,8 @@ export const makeCodexObserver = Effect.fn("codexObserver.make")(function* (
     );
     if (waits) return "awaiting_user";
     if (status?.type === "active") return "busy";
-    return status?.type === "idle" ? "idle" : null;
+    // `systemError` stands after a turn that failed, until the next begins.
+    return status?.type === "idle" || status?.type === "systemError" ? "idle" : null;
   });
 
   const unloaded: Effect.Effect<void> = Effect.gen(function* () {

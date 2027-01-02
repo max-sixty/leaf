@@ -206,11 +206,13 @@ describe("agents/codex-observer & agents/app-server", () => {
           yield* observer.turnState.pipe(Effect.provide(envLayer)),
           "busy",
         );
-        nextReply = { ok: { thread: { status: { type: "idle" } } } };
-        assert.strictEqual(
-          yield* observer.turnState.pipe(Effect.provide(envLayer)),
-          "idle",
-        );
+        for (const type of ["idle", "systemError"]) {
+          nextReply = { ok: { thread: { status: { type } } } };
+          assert.strictEqual(
+            yield* observer.turnState.pipe(Effect.provide(envLayer)),
+            "idle",
+          );
+        }
         assert.strictEqual(initCount, 1);
 
         // Rejected thread/read drops the connection and returns null; next call reconnects.

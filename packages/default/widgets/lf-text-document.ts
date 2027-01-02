@@ -141,9 +141,10 @@ import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/dom-diff.js";
 import {
   ensureSyntaxLanguage,
+  paintTokens,
   sourceCodeLanguage,
   syntax,
-  tokenHighlight,
+  tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
@@ -625,7 +626,7 @@ const RunView = (
 };
 
 // Syntax color for the runs the browser draws and their neighbors (`follow`), painted
-// over their rows' text as highlights (`tokenHighlight` in lib/syntax-tokens.js, painted
+// over their rows' text as highlights (`paintTokens` in lib/syntax-tokens.js, painted
 // by text-document.css) rather than spans, so the rows
 // stay one text each and color costs nothing where the reader isn't looking. A run is
 // tokenized from the grammar state the run before it ended in (`syntax`), so a run
@@ -637,7 +638,7 @@ const RunView = (
 // the run's first line, such as a docstring, reads wrong. A new listing keeps the
 // states and the paint of the runs before the first run it changed.
 type SyntaxState = Awaited<ReturnType<typeof syntax>>["state"];
-type Paint = { exact: boolean; ranges: [Highlight, StaticRange][] };
+type Paint = { exact: boolean; ranges: ReturnType<typeof paintTokens> };
 class RunColors {
   /** The state each run starts in, as far down as it is known. */
   states: (SyntaxState | undefined)[] = [undefined];
@@ -711,7 +712,6 @@ class RunColors {
     const at = [...code.children].indexOf(run);
     if (at < 0) return;
     const exact = at < this.states.length;
-    const lengths = (this.listing.runs[at]?.rows ?? []).map((row) => row.text.length);
     const { tokens, state } = await syntax(
       this.lines(at),
       this.lang,
@@ -719,44 +719,10 @@ class RunColors {
     );
     if (!current() || this.painted.get(run)?.exact) return;
     if (exact && this.states.length === at + 1) this.states.push(state);
-    const ranges: [Highlight, StaticRange][] = [];
-    const rows = [...run.children];
-    // Where each row's text starts in the run's, a newline between rows. An offset at
-    // a line's end, its newline's place, stays on its line.
-    let row = 0;
-    let start = 0;
-    const place = (offset: number) => {
-      while (row < rows.length - 1 && offset > start + (lengths[row] ?? 0)) {
-        start += (lengths[row] ?? 0) + 1;
-        row++;
-      }
-      const node = rows[row]?.firstChild;
-      return (
-        node && {
-          node,
-          offset: Math.min(offset - start, node.textContent?.length ?? 0),
-        }
-      );
-    };
-    let offset = 0;
-    for (const { text, style } of tokens) {
-      const highlight = tokenHighlight(style);
-      if (highlight) {
-        const from = place(offset);
-        const to = place(offset + text.length);
-        if (from && to) {
-          const range = new StaticRange({
-            startContainer: from.node,
-            startOffset: from.offset,
-            endContainer: to.node,
-            endOffset: to.offset,
-          });
-          highlight.add(range);
-          ranges.push([highlight, range]);
-        }
-      }
-      offset += text.length;
-    }
+    const lines = tokenLines(tokens);
+    const ranges = [...run.children].flatMap((row, line) =>
+      paintTokens(row, lines[line] ?? [], "lf-token-"),
+    );
     this.unpaint([run]);
     this.painted.set(run, { exact, ranges });
   }

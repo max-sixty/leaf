@@ -47,7 +47,8 @@ Pick the form that fits the material:
   follows at once, and you hear of it with their next message. A comment would have them
   wait for you each time.
 - **Quantities compared by length, position, or slope** → a chart widget, which draws
-  scales, value tooltips, and commentable points rather than hand-sized CSS bars.
+  scales and commentable points, rather than hand-sized CSS bars. Where the reader wants
+  the amounts too, as with money, print each beside its mark.
 - **Exact lookup values** → a table.
 - **Networks or flows** → a diagram package, or inline `svg.lf-drawing` for a handful of
   boxes whose places carry the meaning. Say on each line what it means, put each fact on
@@ -61,6 +62,10 @@ Pick the form that fits the material:
   user-owned words").
 - **Side-by-side comparisons** → wrap items in `.lf-compare` so matching rows stay level
   when one side wraps (`leaf page reference`).
+
+Where a widget the user can change already shows a fact, such as the order of cards on a
+board, leave the fact out of the words beside it, since the user's next change makes them
+false.
 
 When page controls change a verdict or calculation, update every place that states it,
 including the heading and opening, and make clear which control sends you an answer

@@ -95,6 +95,34 @@ math.tml-display > mtable:has(.tml-tag, .tml-eqn) {
   display: none;
 }`;
 
+// What a display formula with a number sets: its table is as wide as its block, with the
+// formula in the cells between an empty one and the number's.
+const NUMBERED = "math.tml-display > mtable:has(.tml-tag, .tml-eqn)";
+// The formula itself, without the room round one that stands in a block.
+const INK = `:is(math:not(:has(> mtable :is(.tml-tag, .tml-eqn))),
+  ${NUMBERED} > mtr > mtd:not(:first-child, :last-child))`;
+// A highlight on the LaTeX paints no formula, so the formula wears the colors of a
+// commented passage itself (marks.css; annotations/comment-marks.ts, `paintFormulas`).
+const MARKS = `
+math.tml-display:not(:has(> mtable :is(.tml-tag, .tml-eqn))) {
+  width: fit-content;
+  margin-inline: auto;
+}
+@media screen {
+  :host([data-lf-marked-drawing]) ${INK} {
+    background-color: var(--lf-mark);
+    color: var(--lf-mark-ink-text);
+  }
+  :host([data-lf-marked-drawing~="strong"]) ${INK} {
+    background-color: var(--lf-mark-strong);
+  }
+}`;
+
+/** Whether the point `x`, `y` is on the formula `host` draws, rather than beside it in a
+ *  display formula's block. */
+export const overFormula = (host: Element, x: number, y: number): boolean =>
+  Boolean(host.shadowRoot?.elementFromPoint(x, y)?.closest(INK));
+
 // Every formula's font: Windows' maths font, a Mac's or TeX's, where the computer has
 // one, and otherwise Leaf's. Each goes by the names `local()` takes, which are its full
 // and PostScript names and, in WebKit on Linux, its family. Noto Sans Math is left out
@@ -152,7 +180,9 @@ export const loadFormulas = (
   ])
     .then(([{ default: renderer, styles }]) => {
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(`${styles}${NUMBERS}math { font-family: ${MATH_FACE}, math; }`);
+      sheet.replaceSync(
+        `${styles}${NUMBERS}${MARKS}math { font-family: ${MATH_FACE}, math; }`,
+      );
       const faces = [...sheet.cssRules]
         .filter((rule) => rule instanceof window.CSSFontFaceRule)
         .map((rule) => rule.cssText);

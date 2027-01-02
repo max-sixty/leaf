@@ -456,11 +456,11 @@ export const createField = Effect.fnUntraced(function* (
   // (`fieldReading`): for as long as it names a call that only the user's answer moves on
   // (`needsAnswer`), and otherwise while it is new, after which the field says it again. A
   // finger has no tooltip to ask the icon by, so its press on the icon, which opens
-  // Threads, has the peek say the status while Threads stands. “No
-  // agent” names nothing to do and always fits, so the field keeps it, and the peek says
-  // it only where the field can't. An updated Leaf's server answers nothing this page
-  // reads, which the status takes for a page offline, so while the reload it needs is
-  // owed the peek offers that instead.
+  // Threads, has the peek say the status while Threads stands. “No agent” names nothing to
+  // do and always fits, so the field keeps it, and the peek says it only where the field
+  // can't and no view stands open, whose threads say it of themselves. An updated Leaf's
+  // server answers nothing this page reads, which the status takes for a page offline, so
+  // while the reload it needs is owed the peek offers that instead.
   const statusStandsAtom = lasting(
     (get) => panelStatus(get).asks && !get(reloadOwedAtom),
   );
@@ -569,7 +569,8 @@ export const createField = Effect.fnUntraced(function* (
     const error = unsaidError(get);
     if (error && errorNew) return { kind: "error" as const, ...error };
     const status = unsaidStatus(get);
-    const rest = status && (peekStays(get) || statusNew) ? status.rest : [];
+    const passes = statusNew && !(nobodyAsks(get) && panel.top(get));
+    const rest = status && (peekStays(get) || passes) ? status.rest : [];
     const lead =
       status?.lead.length && (unsentNew || rest.length)
         ? separated([WAITING_TO_SEND], rest.length > 0)

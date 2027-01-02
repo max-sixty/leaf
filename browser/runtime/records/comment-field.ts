@@ -622,11 +622,7 @@ const fieldServices = Layer.mergeAll(
       return ({ act, draft, words }) =>
         act === "dictate"
           ? // The box pressed presents the dictation, where two show one draft.
-            Effect.gen(function* () {
-              const refs = yield* Renderer.Refs;
-              const editor = Option.getOrUndefined(yield* refs.lookup(EditorRef));
-              yield* Effect.sync(() => sessions.dictate(draft, editor));
-            })
+            Effect.map(ownEditor, (own) => sessions.dictate(draft, own ?? undefined))
           : act === "back"
             ? backFrom((atom) => registry.get(atom), editorOf(draft))
             : act === "words-end"

@@ -62,8 +62,6 @@ const threadsAbout = (section, messages, { resolved = false } = {}) =>
 // A thread of one comment about the element `section` names, as the publisher reads it.
 const threadAbout = (id, section, options) =>
   threadsAbout(section, [said(id, section)], options)[0];
-// What a surface asks of the page: an anchored comment box standing in no outlet, but for what
-// `composition` says of it.
 // An outlet drawn in `owner` and offered for the threads about it, or about `datum`, as
 // `ThreadCards` draws and offers one: the element, its offer, and what withdraws it.
 let outlets = 0;

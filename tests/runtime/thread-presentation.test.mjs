@@ -48,7 +48,6 @@ const serve = (threads) =>
     servedState({ taken: ++taken, browser: { views: { 1: { thread: { threads } } } } }),
   );
 
-// What a view of a thread asks of the page, as the runtime hands it.
 // A page widget `id` whose view draws an outlet for the threads about it
 // (`ThreadCards`), mounted on the page once it offers that outlet.
 const seatOn = async (id) => {

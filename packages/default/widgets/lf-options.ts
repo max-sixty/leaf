@@ -318,7 +318,7 @@ type OptionEntry = Readonly<{
   ref: GroupRef | null;
 }>;
 
-// Whether the option's name wears the recommendation's chip (`.lf-recommended`), which its
+// Whether the option's name wears the recommendation's star (`.lf-recommended`), which its
 // mark says too.
 const advised = ({ attrs, children }: SourceElement): boolean =>
   /(^|\s)lf-recommended(\s|$)/.test(attrs.class ?? "") ||

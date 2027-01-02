@@ -976,7 +976,7 @@ type RowLines = {
   readonly changes?: FleetSession["changes"];
 };
 
-/** A row's lines: its mark, title, unread dot and counts, over its subtitle and what its
+/** A row's parts: its mark, title, and unread dot and counts, over its subtitle and what its
  *  session has changed that hasn't landed (`changes`), or its age where that is nothing.
  *  A page's row beneath its session's (`beneath`) draws no mark and is one line, whose
  *  subtitle, what the user asked of the page, stands after its title. How many lines a
@@ -1006,16 +1006,23 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
       )
       .attr("data-lf-tone", subtitle.tone === "default" ? undefined : subtitle.tone)
       .children(subtitle.text, subtitle.dated && age ? [" ", age] : null);
+  const marks = waitingMarks(h, unread, counters).filter((drawn) => drawn !== null);
   return [
-    h.div
-      .class("lf-fleet-row-main")
-      .attr("data-lf-unmarked", mark === null && !beneath ? "" : undefined)
+    // A session without a page has no standing to mark, and keeps the mark's room.
+    beneath
+      ? null
+      : h.span
+          .class("lf-row-lead")
+          .children(mark === null ? null : statusMark(h, mark, { step: ts })),
+    h.span
+      .class("lf-row-main lf-fleet-row-main")
       .children(
-        mark === null ? null : statusMark(h, mark, { step: ts }),
         h.span.class("lf-fleet-row-title").children(title),
         beneath ? words : null,
-        waitingMarks(h, unread, counters),
       ),
+    marks.length > 0
+      ? h.span.class("lf-row-end lf-fleet-row-end").children(marks)
+      : null,
     beneath
       ? null
       : h.div
@@ -1557,7 +1564,7 @@ function renderUnpaged(
             { key: `row:${about}`, ...tip },
           )
         : h.div
-            .class("lf-fleet-row")
+            .class("lf-fleet-row lf-row-plain")
             .attr("title", asking ? `${name}\n${place}` : undefined)
             .children(lines),
       asking
@@ -1615,7 +1622,7 @@ function renderRequest(
   });
   if (thread === null) {
     return shell.children(
-      h.div.class("lf-fleet-row").attr("title", title).children(lines),
+      h.div.class("lf-fleet-row lf-row-plain").attr("title", title).children(lines),
     );
   }
   return shell.children(
@@ -2400,10 +2407,14 @@ export const Fleet = Html.component({
         .on("click", FleetMessage.ShowSummary())
         .children(
           h.span
-            .class("lf-fleet-row-main")
+            .class("lf-row-lead")
+            .children(symbolSvg(h, "summary", "lf-fleet-summary-icon")),
+          h.span
+            .class("lf-row-main lf-fleet-row-main")
+            .children(h.span.class("lf-fleet-row-title").children("Summary")),
+          h.span
+            .class("lf-row-end lf-fleet-row-end")
             .children(
-              symbolSvg(h, "summary", "lf-fleet-summary-icon"),
-              h.span.class("lf-fleet-row-title").children("Summary"),
               threadsForYou(h, h.reads.chatNews),
               questions > 0
                 ? h.span

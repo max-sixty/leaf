@@ -91,7 +91,6 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
     loaded.reading.document,
     revision,
     {
-      url: "/",
       log: events.filter((ev) => ev.seq <= comment.seq),
       events,
     },

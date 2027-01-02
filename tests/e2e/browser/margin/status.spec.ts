@@ -375,10 +375,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       const carrier = cluster.getByRole("button", { name: "Edit", exact: true });
       await expect(carrier).toBeVisible();
       await expect(carrier).toHaveAttribute("data-lf-agent-workflow", "working");
-      await expect(carrier).toHaveAttribute(
-        "aria-description",
-        `Edit the proposed bracket · On it · ${detail}`,
-      );
+      await expect(carrier).toHaveAttribute("aria-description", `On it · ${detail}`);
       await expect(carrier).toHaveCSS("background-color", initial.background);
       await expect(carrier).toHaveCSS("box-shadow", "none");
       expect(

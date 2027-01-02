@@ -120,7 +120,6 @@ import type { View } from "effect/ui";
 
 type Projection = ReturnType<typeof clusterProjection<ContributionOffer>>;
 type ContributionItem = Extract<Projection["direct"][number], { kind: "contribution" }>;
-type NoticeItem = Extract<Projection["direct"][number], { kind: "notice" }>;
 
 /** Where a focused marker stands, which its name says: its place among the markers,
  *  and how far down the column its target stands, in whole percent. */
@@ -215,7 +214,6 @@ export const SPILL = "spill";
 // The group itself, which holds the user while the reactions stand in it.
 const OPTIONS = "options";
 export const readingId = (choice: Pick<Choice, "key">) => `reading:${choice.key}`;
-const noticeId = (offered: ContributionOffer) => `notice:${offered.key}`;
 
 // A row's projection and what each of its controls says, from its reading alone.
 export function rowFaces(reading: RowReading) {
@@ -238,9 +236,7 @@ export function rowFaces(reading: RowReading) {
     markerShown,
     moreShown: cluster.hasOptions && !(cluster.optionsOpen && !cluster.folded),
     // The ids of the controls the row shows, in its order, by where they stand.
-    direct: cluster.direct.flatMap((item) =>
-      item.kind === "contribution" ? [controlId(item.record)] : [],
-    ),
+    direct: cluster.direct.map((item) => controlId(item.record)),
     options: [
       ...options.flatMap((item) =>
         item.kind === "contribution"
@@ -297,7 +293,7 @@ function markerName(entry: Entry, place: Place | null) {
 function readingRecord(
   entry: Entry,
   choice: Choice | null | undefined,
-  accessibleLabel: string | null,
+  accessibleLabel: string,
 ) {
   const face = readingFace(choice);
   return contributionEntry({
@@ -730,13 +726,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           focusin: entered(id, where),
         });
       };
-      const notice = (item: NoticeItem) =>
-        h.span
-          .key(noticeId(item.offered))
-          .class("lf-margin-receipt")
-          .attr("data-lf-margin-receipt", item.notice.tone)
-          .children(item.notice.text);
-
       const readingOption = (choice: Choice) => {
         const id = readingId(choice);
         const face = readingFace(choice);
@@ -773,9 +762,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       };
 
       const direct = cluster.direct.map((item, index) =>
-        item.kind === "contribution"
-          ? contribution(item, cluster.hasPrimary && index === 0, "direct")
-          : notice(item),
+        contribution(item, cluster.hasPrimary && index === 0, "direct"),
       );
 
       const primary = primaryReading(entry);

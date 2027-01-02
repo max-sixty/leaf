@@ -178,17 +178,15 @@ const receiptWork = (receipt: Workflow | null | undefined, agent: string) =>
     ? [workflowWord(receipt, agent)?.text ?? null, receipt.detail]
     : [];
 
-// A receipt's marks on a control from its words (`receiptWork`), which its description
-// says after what the control's own entry says of itself (`description`).
+// A receipt's marks on a control, its words (`receiptWork`) among them.
 const receiptMarks = (
   receipt: Workflow | null | undefined,
   awaitsUser: boolean,
-  description: string | null,
   work: readonly (string | null)[],
 ) => ({
   "data-lf-agent-workflow": progressFace(receipt) ?? undefined,
   "data-lf-turn": awaitsUser ? "user" : undefined,
-  "aria-description": [description, ...work].filter(Boolean).join(" · ") || undefined,
+  "aria-description": work.filter(Boolean).join(" · ") || undefined,
 });
 
 /** What a control says of the receipt its surface shows on it, as a view draws it:
@@ -199,7 +197,7 @@ const receiptMarks = (
 export const receiptAttributes = (
   receipt: Workflow | null | undefined,
   { awaitsUser = false, agent = "" }: { awaitsUser?: boolean; agent?: string } = {},
-) => receiptMarks(receipt, awaitsUser, null, receiptWork(receipt, agent));
+) => receiptMarks(receipt, awaitsUser, receiptWork(receipt, agent));
 
 // The `title` of an entry's control (`entryAttributes`, `titled`).
 const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) => {
@@ -232,8 +230,7 @@ const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) =>
  *    the element it controls, or the controls of the entries it relates to that the
  *    surface draws (`related`, their ids). A surface that says what its own controls
  *    open says `relation: false`;
- *  - the receipt the surface shows on it (`receiptAttributes`), its description saying
- *    the entry's own `description` first;
+ *  - the receipt the surface shows on it (`receiptAttributes`);
  *  - its `title` (`titled`), where its view draws no tooltip: its label,
  *    unless its face is that, as a reaction's emoji is, then its context line and what
  *    its contributor and its receipt say beyond them. */
@@ -293,7 +290,7 @@ export const entryAttributes = (
             : undefined,
       "aria-haspopup": opens?.popup || undefined,
     }),
-    ...receiptMarks(receipt, awaitsUser, record.description, work),
+    ...receiptMarks(receipt, awaitsUser, work),
     title: titled ? entryTitle(record, work) : undefined,
   };
 };

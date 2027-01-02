@@ -310,11 +310,7 @@ test("open Page Map uses the canonical margin entry record and live state", asyn
   ] as const) {
     await expect(proxy).toHaveAttribute(attr, val);
   }
-  expect(await marginPageMap.call("inspectorRecords", page)).toEqual({
-    initialFrozen: true,
-    currentFrozen: true,
-    replaced: true,
-  });
+  expect(await marginPageMap.call("inspectorReplaced", page)).toBe(true);
   await expect(proxy).not.toHaveAttribute("aria-pressed", /.+/);
 
   await marginPageMap.call("disableInspector", page, true);

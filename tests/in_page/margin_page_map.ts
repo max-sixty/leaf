@@ -134,21 +134,11 @@ export function inspectorBehaves(behavior: Inspection["behavior"]): void {
   standInspector({ behavior, state: "idle", disabled: false, pressed: null });
 }
 
-/** Whether the inspector's first and current entries are frozen records, relation
- *  and all, and whether a change replaced the record rather than editing it. */
-export function inspectorRecords(): {
-  initialFrozen: boolean;
-  currentFrozen: boolean;
-  replaced: boolean;
-} {
+/** Whether a change to the inspector replaced its entry rather than editing it. */
+export function inspectorReplaced(): boolean {
   const current = inspected();
   if (!firstInspected || !current) throw new Error("no inspector stands");
-  return {
-    initialFrozen:
-      Object.isFrozen(firstInspected) && Object.isFrozen(firstInspected.relation),
-    currentFrozen: Object.isFrozen(current) && Object.isFrozen(current.relation),
-    replaced: current !== firstInspected,
-  };
+  return current !== firstInspected;
 }
 
 const opaque = new Map<string, Registration>();

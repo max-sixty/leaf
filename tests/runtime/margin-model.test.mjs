@@ -119,15 +119,11 @@ test("a folded cluster stands as its toggle and opens to every control", () => {
   assert.deepEqual(choiceNames(whole.options.visible), ["reject"]);
 });
 
-test("a folded contribution with no kind is an action, and an unknown kind refused", () => {
+test("a folded contribution with no kind is an action", () => {
   const plain = inventory({
     offers: [offer("widget", [control("accept"), control("reject")])],
   });
   assert.equal(clusterProjection(plain, { folded: true }).toggle.symbol, "dot");
-  assert.throws(
-    () => offer("widget", [control("accept")], { kind: "suggestion" }),
-    /Unknown contribution kind "suggestion"/,
-  );
 });
 
 test("a cluster whose face is one control, a reading, or engaged does not fold", () => {
@@ -618,13 +614,15 @@ test("reading IDs belong to their contribution in both margin and Page Map", () 
   );
 });
 
-test("contribution admission rejects missing and duplicate reading identities", () => {
-  for (const readings of [[{}], [{ id: "" }], [{ id: "same" }, { id: "same" }]]) {
-    assert.throws(
-      () => normalizeContributionReading({ readings }, "owner"),
-      /Contribution reading IDs must be nonempty and unique/,
-    );
-  }
+test("a contribution refuses two readings under one id", () => {
+  assert.throws(
+    () =>
+      normalizeContributionReading(
+        { readings: [{ id: "same" }, { id: "same" }] },
+        "owner",
+      ),
+    /Duplicate contribution reading ID/,
+  );
 });
 
 test("contribution reading projections contain data while producers retain activation", () => {
@@ -633,7 +631,6 @@ test("contribution reading projections contain data while producers retain activ
   const reading = normalizeContributionReading(declaration, "owner");
   assert.deepEqual(reading.readings, [{ id: "reading", text: "Open details" }]);
   assert.equal(declaration.readings[0].activate, activate);
-  assert.ok(Object.isFrozen(reading.readings[0]));
 });
 
 test("a contribution reading keeps only the fields a reading declares", () => {

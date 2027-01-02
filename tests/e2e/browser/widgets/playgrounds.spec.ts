@@ -4908,6 +4908,9 @@ const followPage = () =>
     '<p id="said"></p><p>Tone: <output for="tone"></output></p>',
     FOLLOWS,
     `${GOLD} #said { min-block-size: 200vh }`,
+  ).replace(
+    "<label>Size",
+    '<fieldset><button id="quiet" commandfor="look" command="--set" value="tone=calm">Quiet</button></fieldset><label>Size',
   );
 /** What the whole playground shows: its script's words, its own, and its settings'. */
 const showing = (page: Page) =>
@@ -4969,6 +4972,9 @@ test(
 
     await tabOnto(infoOf(page, "loud"));
     await shows(LOUD);
+    await page.keyboard.press("Enter");
+    await rendered(page);
+    await shows(LOUD);
     await tabOnto(infoOf(page, "calm"));
     await shows(CALM);
 
@@ -5007,12 +5013,38 @@ test(
     await page.locator("#said").tap();
     await shows(CALM);
 
+    // A preset that is already selected changes nothing, and is a press elsewhere too.
+    await infoOf(page, "loud").tap();
+    await shows(LOUD);
+    await page.locator("#quiet").tap();
+    await shows(CALM);
+
     // The option itself is picked by its own tap.
     await infoOf(page, "plain").tap();
     await page.locator("#loud").tap();
     await shows({ ...LOUD, marks: [], picked: "loud" });
   },
 );
+
+test("a revision that takes away the option aimed at puts the preview back", async ({
+  page,
+  serve,
+}) => {
+  const first = followPage();
+  const served = await openLive(serve, page, first);
+  await infoOf(page, "loud").hover();
+  await expect.poll(() => showing(page)).toEqual(LOUD);
+  await publish(
+    served,
+    page,
+    2,
+    first.replace(/<label id="loud">.*?<\/label>/s, ""),
+    "one option fewer",
+  );
+  await expect(page.locator("#loud")).toHaveCount(0);
+  await page.locator("h1").hover();
+  await expect.poll(() => showing(page)).toEqual(CALM);
+});
 
 test("only a setting whose options are words takes an ⓘ, short of each name's middle", async ({
   browser,
@@ -5023,7 +5055,7 @@ test("only a setting whose options are words takes an ⓘ, short of each name's 
       "<label>Size",
       `<fieldset id="presets"><button id="flat" commandfor="look" command="--set" value="tone=loud">Flat</button></fieldset>
 <fieldset id="drawn"><legend>Ink</legend><label><input type="radio" name="ink" value="a" checked> A <b>a</b></label></fieldset>
-<fieldset id="short"><legend>Edge</legend><label id="A"><input type="radio" name="edge" value="a" checked> A</label><label id="B"><input type="radio" name="edge" value="b"> <strong class="lf-recommended">B</strong></label></fieldset>
+<fieldset id="short"><legend>Edge</legend><label id="A"><input type="radio" name="edge" value="a" checked> A</label><label id="B"><input type="radio" name="edge" value="b"> <strong class="lf-recommended">B</strong></label><button id="sharp" commandfor="look" command="--set" value="edge=b">Sharp</button></fieldset>
 <label>Size`,
     ),
   );

@@ -336,10 +336,7 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
    stayed lit while the pointer read the next message. Whatever else stands with them
    reads the same switch. */
 @media (hover: hover) {
-  .lf-msg:is(
-    :hover,
-    :has(.lf-msg-control:is(:focus-visible, [aria-expanded="true"]))
-  ) {
+  .lf-msg:is(:hover, :has(.lf-msg-control:is(:focus-visible, [aria-expanded="true"]))) {
     --lf-msg-offered: 1;
     --lf-msg-control-fade: opacity var(--lf-motion-disclosure);
   }

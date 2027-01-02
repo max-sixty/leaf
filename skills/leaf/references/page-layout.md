@@ -175,7 +175,7 @@ column's width), and space it with `margin-block`:
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
   `--lf-wide` (good for 3 option cards).
 - `data-width="available"` spans both margins to the width chrome leaves free (good for
-  boards, large drawings, or playgrounds with `controls`).
+  boards or playgrounds with `controls`).
 
 Leave `data-width` off a wrapping `<figure>`, `<section>`, `<article>`, or `<details>`
 around an `available`-width child, because `data-width="wide"` on the wrapper stops

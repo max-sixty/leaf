@@ -332,24 +332,24 @@ test(
 
 test("a turn that glides brings a margin marker along", async ({ page, serve }) => {
   const served = await serve(INCIDENT_REPORT, {
-    events: [commentOn("incident-fix-ask")],
+    events: [commentOn("incident-fix-gist")],
   });
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await resized(page, 1440, 900);
 
-  await page.locator("#incident-fix-ask").evaluate((ask) => {
+  await page.locator("#incident-fix-gist").evaluate((gist) => {
     scrollBy({
-      top: ask.getBoundingClientRect().top - innerHeight * 0.3,
+      top: gist.getBoundingClientRect().top - innerHeight * 0.3,
       behavior: "instant",
     });
   });
   await rendered(page);
-  const mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker';
+  const mark = '[data-lf-margin-for="incident-fix-gist"] .lf-margin-marker';
   const beside = async () => {
-    const ask = await top(page, "#incident-fix-ask");
+    const gist = await top(page, "#incident-fix-gist");
     await rendered(page);
-    return (await top(page, mark)) - ask;
+    return (await top(page, mark)) - gist;
   };
 
   const stood = await beside();
@@ -365,7 +365,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
     { tag: "@firefox" },
     async ({ page, serve }) => {
       const served = await serve(incidentWithRows(), {
-        events: [commentOn("incident-fix-ask")],
+        events: [commentOn("incident-fix-gist")],
       });
       await openPage(page, served.url);
       await page.emulateMedia({ reducedMotion: motion });
@@ -403,7 +403,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
       }
 
       const mark = page.locator(
-        '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker',
+        '[data-lf-margin-for="incident-fix-gist"] .lf-margin-marker',
       );
       if (motion === "reduce") {
         await mark.click();

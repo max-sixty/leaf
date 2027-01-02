@@ -959,23 +959,14 @@ test("a margin marker wears its single focus ring whole beside trace brackets", 
   serve,
 }) => {
   const served = await serve(
-    leafPage(
-      "Decision",
-      `<lf-group id="decision" label="Ready?"><h2 id="decision-h">Ready?</h2>
-        <p>Review the evidence before choosing.</p>
-        <lf-options id="answer">
-          <lf-option id="yes">Approve</lf-option>
-          <lf-option id="no">Hold</lf-option>
-        </lf-options>
-      </lf-group>`,
-    ),
-    { events: [commentOn("decision")] },
+    leafPage("Evidence", '<p id="evidence">Review the evidence before choosing.</p>'),
+    { events: [commentOn("evidence")] },
   );
   await openPage(page, served.url);
   const marker = page.locator('.lf-margin-entry[data-lf-kinds="comment"]');
-  const decision = page.locator("#decision");
+  const passage = page.locator("#evidence");
   await marker.hover();
-  await expect(decision).toHaveAttribute("data-lf-traced", "");
+  await expect(passage).toHaveAttribute("data-lf-traced", "");
   await page.mouse.move(0, 0);
 
   let reached = false;
@@ -989,8 +980,8 @@ test("a margin marker wears its single focus ring whole beside trace brackets", 
   expect(reached, "Tab did not reach the margin marker").toBe(true);
   await rendered(page);
 
-  await expect(decision).toHaveAttribute("data-lf-traced", "");
-  const trace = await readMark(decision);
+  await expect(passage).toHaveAttribute("data-lf-traced", "");
+  const trace = await readMark(passage);
   expect(trace).not.toBeNull();
   expect([1, 1.5]).toContain(trace!.width);
   expect(trace!.brackets).toBe(true);

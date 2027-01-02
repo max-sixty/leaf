@@ -958,7 +958,6 @@ export interface DeliveryService {
   readonly receivePassed: (
     txn: PageTransactionHandle,
     passed: ReadonlySet<string>,
-    received?: number,
   ) => Effect.Effect<void, DeliveryWriteError>;
   readonly awaitingAck: (
     pageDir: string,
@@ -992,10 +991,7 @@ export interface DeliveryService {
     },
     sessionId: string | null,
     confirm: boolean,
-    body: (
-      events: ReadonlyArray<EventRecord>,
-      through: number,
-    ) => Effect.Effect<A, E, R>,
+    body: (events: ReadonlyArray<EventRecord>) => Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | DeliveryRefusedError | DeliveryWriteError, R>;
   readonly receiveOne: (
     txn: PageTransactionHandle,
@@ -1411,8 +1407,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
       const receivePassed: DeliveryService["receivePassed"] = Effect.fn(
         "Delivery.receivePassed",
-      )(function* (txn, passed, received = txn.cursor) {
-        let through = Math.max(txn.cursor, received);
+      )(function* (txn, passed) {
+        let through = txn.cursor;
         const pending = new Set(unacknowledged(txn.events, through).map((e) => e.id));
         for (const event of txn.events) {
           if (passed.has(event.id)) {
@@ -1639,7 +1635,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             });
           }
           const matched: Array<EventRecord> = [];
-          let maxSeq = 0;
           for (const [seq, id] of expected) {
             const actual = delivered.get(seq);
             if (actual === undefined || actual.id !== id) {
@@ -1648,12 +1643,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               });
             }
             matched.push(actual);
-            if (seq > maxSeq) maxSeq = seq;
           }
 
-          const result = yield* body(matched, maxSeq);
+          const result = yield* body(matched);
           if (confirm) {
-            yield* recordAck(txn, maxSeq);
+            yield* receivePassed(txn, new Set(expected.values()));
           }
           return result;
         });
@@ -1677,7 +1671,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           { events: batchRefs },
           sessionId,
           confirm && !reads,
-          (matchedEvents, through) =>
+          (matchedEvents) =>
             Effect.gen(function* () {
               let outBatch: DeliveryBatch | DeliveryBatchRecord = batch;
               let eventsToPickup: ReadonlyArray<EventRecord> = matchedEvents;
@@ -1726,7 +1720,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               if (reads) {
                 // One ack for the delivery and for what the read found beyond it.
                 const passed = new Set(eventsToPickup.map((e) => e.id));
-                yield* receivePassed(txn, passed, through);
+                yield* receivePassed(txn, passed);
               }
               return outBatch;
             }),

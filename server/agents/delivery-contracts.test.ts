@@ -2964,6 +2964,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
             [elsewhere.id],
           );
           yield* p.heard;
+          yield* p.ackThrough(r1.seq);
 
           const c2 = yield* p.ask;
           const { id: d4 } = yield* p.freeze([c2]);

@@ -1373,6 +1373,7 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               "4000", // the field reused, holding zero
               "4200", // an empty message
               "42", // a cut tag
+              "42040a022009", // an entry cut short after its step
               "42060a0220091006ff", // a cut field after the step
               "42160a0220091006", // longer than what there is of it
               "42060a0220081006", // a step that runs

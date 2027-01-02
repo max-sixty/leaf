@@ -174,13 +174,14 @@ const protobufFields = (
  *  a step that waits for the user to approve or answer in Antigravity. Neither its hooks
  *  nor `GetConversation` say so. The message is undocumented, so whatever doesn't read
  *  whole as such a step counts as no wait: `waiting_steps` (8), each with its `step` (1),
- *  whose `status` (4) is `WAITING` (9). */
+ *  whose `status` (4) is `WAITING` (9), and then its index (2). */
 const waitsForUser = (summary: unknown): boolean => {
   const within = (message: unknown, field: number) =>
     (message instanceof Uint8Array ? (protobufFields(message) ?? []) : [])
       .filter(([number]) => number === field)
       .map(([, value]) => value);
   return within(summary, 8)
+    .filter((waiting) => within(waiting, 2).length > 0)
     .flatMap((waiting) => within(waiting, 1))
     .some((step) => within(step, 4).includes(9));
 };
@@ -220,7 +221,9 @@ export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* 
       .all(sessionId);
     const row = rows.find((each) => each["conversation_id"] === sessionId);
     if (row === undefined) return null;
-    const waiting = rows.find((each) => waitsForUser(each["raw_summary"]));
+    const waiting = rows.find(
+      (each) => Number(each["not_fully_idle"]) && waitsForUser(each["raw_summary"]),
+    );
     const since = normalizeSummaryInstant(waiting?.["last_modified_time"]);
     const rawNotIdle = row["not_fully_idle"];
     const notFullyIdle =

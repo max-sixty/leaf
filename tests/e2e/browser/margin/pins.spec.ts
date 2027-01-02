@@ -1241,11 +1241,11 @@ test.describe("pin seating, folding, and controls", () => {
       '<lf-option id="opt-rollback" class="lf-recommended">Roll back to 4.11</lf-option>' +
       '<lf-option id="opt-drain">Drain eu-west traffic</lf-option></lf-options></lf-group>';
 
-    const expectRailKind = async (p: Page, kind: "sent") => {
+    const expectQueued = async (p: Page) => {
       const row = rowFor(p, "eu-west-ask");
       await expect(row).toHaveAttribute("data-lf-place", "rail");
       await expect(
-        row.locator(`.lf-margin-marker[data-lf-kinds="${kind}"]`),
+        row.locator('.lf-margin-marker[data-lf-kinds="sent"]'),
       ).toBeVisible();
     };
 
@@ -1259,7 +1259,7 @@ test.describe("pin seating, folding, and controls", () => {
       ).toBeVisible();
       await expect(rowFor(page, "eu-west-ask")).toHaveCount(0);
       await page.locator("#opt-rollback").click();
-      await expectRailKind(page, "sent");
+      await expectQueued(page);
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
 
@@ -1314,7 +1314,7 @@ test.describe("pin seating, folding, and controls", () => {
 
       await resized(page, 1440, 900);
       await marginsLaidOut(page);
-      await expectRailKind(page, "sent");
+      await expectQueued(page);
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
   });
@@ -1492,8 +1492,7 @@ test.describe("pin seating, folding, and controls", () => {
       leafPage(
         "Crowded",
         '<p id="a">Each of us puts in 45 pounds, and Tom keeps the tin.</p><p id="b">Rosa brings the soup.</p>' +
-          '<lf-group id="ask"><h2>Which hut?</h2><lf-options id="hut"><lf-option id="low" label="Low">Low</lf-option>' +
-          '<lf-option id="high" label="High">High</lf-option></lf-options></lf-group><p id="c">Ana drives.</p>',
+          '<p id="c">Ana drives.</p>',
       ),
       {
         events: [

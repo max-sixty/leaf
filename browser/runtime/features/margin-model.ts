@@ -375,29 +375,10 @@ export const optionsOffered = <O extends Offer>(
   primary: Control<O> | null,
 ) => secondaryCount(entry, primary) > RESTING_MARGIN_ENTRY_BUDGET - 1;
 
-// The words a reading's control shows: its kind's word, plural for several items, or
-// the one item's own label where it has one (an own task's title). Accessible names keep
-// the kind's word and say the subject beside it.
+// The words a reading's control shows: its kind's word, plural for several items.
 export function readingLabel(choice: ReadingChoice | null | undefined) {
   const face = readingFace(choice);
-  const items = choice?.items ?? [];
-  if (items.length > 1) return pluralKind(face);
-  return items[0]?.label || face.label;
-}
-
-export function markerFace<O extends Offer>(entry: MarginRow<O>) {
-  const kinds = kindsIn(entry, { markerOnly: true });
-  const choice = primaryReading(entry);
-  const face = readingFace(choice);
-  const faceCount = choice?.items.length ?? 0;
-  return {
-    kinds,
-    face,
-    label: readingLabel(choice),
-    // The badge describes this margin entry's result. Other readings live behind `…`
-    // and must not make a thread margin entry appear to open more threadList than it does.
-    count: faceCount,
-  };
+  return (choice?.items.length ?? 0) > 1 ? pluralKind(face) : face.label;
 }
 
 export function readingFace(choice: ReadingChoice | null | undefined) {
@@ -529,7 +510,7 @@ export const spokenContext = (choice: ReadingChoice | null | undefined) => {
     : null;
 };
 
-function kindsIn(
+export function kindsIn(
   entry: MarginGroup,
   { markerOnly = false }: { markerOnly?: boolean } = {},
 ) {

@@ -1701,17 +1701,15 @@ test("pressing the current mark keeps it marked", async ({ page, serve }) => {
   await page.mouse.click(mx, my);
   await expect(page.locator(".lf-page-thread:focus-within")).toBeVisible();
   await page.waitForFunction(() => (CSS.highlights.get("lf-mark-lit")?.size ?? 0) > 0);
-  await expect(page.locator("[data-lf-target-selected]")).toHaveCount(1);
 
   await page.evaluate(() => {
     const win = window as Window & {
-      lfFrames?: Array<{ mark: boolean; entry: number }>;
+      lfFrames?: Array<{ mark: boolean }>;
     };
     win.lfFrames = [];
     const sample = () => {
       win.lfFrames!.push({
         mark: (CSS.highlights.get("lf-mark-lit")?.size ?? 0) > 0,
-        entry: document.querySelectorAll("[data-lf-target-selected]").length,
       });
       if (win.lfFrames!.length < 400) requestAnimationFrame(sample);
     };
@@ -1734,11 +1732,11 @@ test("pressing the current mark keeps it marked", async ({ page, serve }) => {
   );
   const frames = await page.evaluate(() => {
     const win = window as Window & {
-      lfFrames?: Array<{ mark: boolean; entry: number }>;
+      lfFrames?: Array<{ mark: boolean }>;
     };
     return win.lfFrames!.splice(0);
   });
-  expect(frames.filter((f) => !f.mark || f.entry !== 1)).toEqual([]);
+  expect(frames.filter((f) => !f.mark)).toEqual([]);
 });
 
 test("the pointer stops claiming a mark it scrolled past", async ({ page, serve }) => {

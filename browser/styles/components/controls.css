@@ -1714,7 +1714,7 @@ img[data-lf-media-zoom] {
    projection its glyph and badges share its one grid cell, the badges' row standing
    along its top edge by alignment as its insets stand it elsewhere, so no face is a
    positioned box: Chromium's hit test visits every positioned box on every call, and a
-   page holds a face for each question. */
+   page holds a face for each thread. */
 .lf-margin-projection .lf-margin-face {
   position: static;
   display: inline-grid;

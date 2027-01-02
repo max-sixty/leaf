@@ -194,7 +194,7 @@ the right edge, leaving the full viewport width to the page. On `layout-column`,
 rows — including delivery receipts — sit in the free right margin. A workspace or narrow
 viewport has no rail: it pins interactive rows on their blocks, and leaves delivery status
 to the floating panel and widgets. On every layout, a question waiting on the user has a
-green bar beside it.
+green bar beside it, or its widget's own controls, such as a suggestion's Accept.
 
 Reserve `data-rail="right"` on `body` for custom-layout prose or review pages that
 intentionally give up ~120px of viewport width for a dedicated right margin strip. Set

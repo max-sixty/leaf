@@ -78,7 +78,7 @@ import {
   clusterProjection,
   focusedOfferOf,
   dotOf,
-  markerFace,
+  kindsIn,
   primaryReading,
   railChoices,
   readingBehavior,
@@ -135,8 +135,6 @@ export type RowReading = {
   readonly forced: boolean;
   readonly folded: boolean;
   readonly agent: string;
-  // Whether the thread the user is in stands at this row's target.
-  readonly selected: boolean;
   // Which of this row's controls the card hangs from (`controlId`), if any.
   readonly opener: string | null;
   // The marker's place while it holds focus, which its name then says.
@@ -226,7 +224,7 @@ export function rowFaces(reading: RowReading) {
     forcedInlineKey: forced ? entry.key : null,
     folded,
   });
-  const markerKinds = markerFace(entry).kinds;
+  const markerKinds = kindsIn(entry, { markerOnly: true });
   const markerShown =
     !focusedOfferOf(entry, expandedKey, expandedOwner) &&
     markerKinds.length > 0 &&
@@ -273,17 +271,14 @@ export function threadControl(entry: Entry, faces: ReturnType<typeof rowFaces>) 
 // reading the markers without moving focus hears each one's subject alone.
 function markerName(entry: Entry, place: Place | null) {
   const choice = primaryReading(entry);
-  const face = markerFace(entry).face;
+  const face = readingFace(choice);
   const count = choice?.items.length ?? 0;
   const userContext = spokenContext(choice);
   const lone = choice?.items.length === 1 ? choice.items[0] : null;
   // A workflow item says what the work is about, which its target's title doesn't,
   // without the workflow's word, which the face says.
   const subject = lone?.subject ?? inlineText(entry.title);
-  // A lone item's own words, such as an own task's title, which its subject does not say.
-  const own = lone?.label ?? null;
-  const said = own && !subject.includes(own) ? `, ${own}` : "";
-  const reading = `${countedKind(face, count)}${said}${userContext ? `, ${userContext}` : ""}`;
+  const reading = `${countedKind(face, count)}${userContext ? `, ${userContext}` : ""}`;
   const down =
     place?.position == null ? "" : `, ${clamp(place.position, 0, 100)} percent down`;
   const where = place ? `, ${place.index + 1} of ${place.of}${down}` : "";
@@ -292,8 +287,7 @@ function markerName(entry: Entry, place: Place | null) {
 
 // A reading's entry record: the marker's for the entry's primary reading, an option's
 // for its own. Threads and drafts are labeled by their kind alone, so the entry's title
-// says whose turn they are and what they are about. A titled task's label is its own
-// words, so the title adds its kind.
+// says whose turn they are and what they are about.
 function readingRecord(
   entry: Entry,
   choice: Choice | null | undefined,
@@ -689,13 +683,12 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       const entered = (id: string, where: At["in"]) =>
         RowMessage.Entered({ at: { id, in: where } });
 
-      // One of the row's readings, the marker's or an option's: its face, the
-      // reading's relation, and the selection the page's current location paints on it.
+      // One of the row's readings, the marker's or an option's: its face and the
+      // reading's relation.
       const readingParts = (choice: Choice | null | undefined, id: string) => {
         const items = choice?.items ?? [];
         return {
           relation: relation(choice, reading.opener === id),
-          selected: reading.selected && choice?.kind === "comment" ? "" : undefined,
           face: dotOf(items),
           receipt: (choice ? receipts.get(choice.key) : null) ?? null,
           awaitsUser: awaitingUser(items),
@@ -760,7 +753,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
               agent,
             }),
             "data-lf-kinds": choice.kind,
-            "data-lf-target-selected": parts.selected,
             ...parts.relation,
           })
           .on("focusin", entered(id, "options"))
@@ -802,7 +794,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           [KEY_SCOPE]: "margin.marker",
           hidden: faces.markerShown ? undefined : "",
           "data-lf-kinds": faces.markerKinds.map(({ kind }) => kind).join(" "),
-          "data-lf-target-selected": markerParts.selected,
           ...markerParts.relation,
         })
         .on("focusin", entered(MARKER, "marker"))

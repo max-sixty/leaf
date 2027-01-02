@@ -58,8 +58,9 @@ const BENCH_GLOSS = "#bench-gloss";
 const ACCEPT = "[data-lf-margin-entry-key=accept]";
 const BENCH_DIAL = "#bench-dial";
 const FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play";
-// A row of the margin, which a page whose Page Map lists anything holds.
-const MARGIN_ROW = "[data-lf-margin-for]";
+// What a page whose Page Map lists anything holds: a row of the margin, or the bar
+// beside a question.
+const MAPPED = "[data-lf-margin-for], .lf-question-bar";
 // The paragraphs after a section's first, which no thread quotes.
 const SECOND_PROSE = "section[id] > p + p";
 // A recording's timeline where it draws one: a recording with no recorded points hides it.
@@ -1323,7 +1324,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     ready: aimAtDialog(PAGE_MAP),
     leave: putAway(PAGE_MAP),
     after: 400,
-    needs: MARGIN_ROW,
+    needs: MAPPED,
     whole: true,
   }),
   reference: makeInput(openReference, {

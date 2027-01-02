@@ -379,7 +379,7 @@ export function createAnnotationInventory({
   // threads at (readings/anchor-line.js), one more for each passage threads quote, and one more
   // for each part of a picture threads are about (state/visual-parts.js): those threads stand
   // there together, by what they are about, and everything else about the target (its
-  // other threads, a question's marker, a widget's actions) keeps the target's own
+  // other threads, a question's Page Map row, a widget's actions) keeps the target's own
   // row. `pointed` is `{ key, element, passage, name, surface }`: the row's key (a pointed
   // row's its first comment gave it, a passage's from its words, `passageRows`, a part's
   // its id), the element it stands by or the passage (a resolved anchor), the words

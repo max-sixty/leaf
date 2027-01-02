@@ -404,19 +404,16 @@ function activateHead(
   return new Set(next);
 }
 
-// The version the user last saw, or the unpublished revision they left where no version is that old, as
-// their arrival found it (host/since-seen.js).
+// The revision the user last saw, as their arrival found it (host/since-seen.js).
 const lastSeen = createStateAtom<BaseRevision | null>(null);
 export const lastSeenAtom = lastSeen.atom;
 export const sawLast = (base: BaseRevision | null) => {
   lastSeen.set(base);
 };
-// A row of Versions older than the one shown, by its revision: the one last seen as the
-// user's arrival found it.
-const listed = (revision: number) =>
-  [lastSeen.peek(), ...readAtom(runtimeAtoms.versions)].find(
-    (entry) => entry?.revision === revision,
-  );
+// The rows of Versions older than the one shown: the one last seen as the user's arrival
+// found it, then the versions, one of which it can be. Comparing takes it as the visit,
+// which leaves out what they had done by then, and opening it as the version.
+const listed = () => [lastSeen.peek(), ...readAtom(runtimeAtoms.versions)];
 
 /** The one token that names a revision shown: its version, or where none is stamped,
  *  Current on the live page, as Versions calls it, and Unnumbered on an older one
@@ -677,7 +674,7 @@ const latestAsked = createStateAtom(false);
 // A stamped version is historical and always pins. The active working document owns
 // the live root, whether or not that revision has already received a stamp.
 function goVersion(revision: number) {
-  const target = listed(revision);
+  const target = listed().findLast((entry) => entry?.revision === revision);
   if (!target) return;
   const url = new URL(pageUrl(target.url.slice(1)));
   url.searchParams.set("pin", "");
@@ -844,7 +841,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         // Versions opens on its version, so `g V v` is the keyboard's way off, from
         // whichever base.
         const pressComparison = (revision: number) => {
-          const entry = listed(revision);
+          const entry = listed().find((entry) => entry?.revision === revision);
           if (!entry) return;
           if (registry.get(selectedBaseAtom)?.revision === entry.revision)
             endComparison();

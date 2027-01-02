@@ -134,10 +134,10 @@ the events that activate and publish them.
 | **Activation** | Making saved source live as the page's next revision | `activation`, `active.activated_at` |
 | **Revision** | An activated source, numbered in order | `revision`, `--revision N`; “r8” |
 | **Page history** | Every passage of every revision; here a passage is a whole block, numbered for as long as it lasts (`server/source/page-history.ts`) | `GET /api/history`, `historyAtom` |
-| **Version** | A revision the agent published with the next public number | `version`, `page publish`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
+| **Version** | A revision the agent published with the next public number | `version`, `page publish`, `--version N`; “v4”, “Versions”, “v3 (your last visit)” |
 | **Version note** | The agent's words publishing a version | `version_notes`, `page publish --text` |
 | **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Current”, “Current · edited since v1” and, on an older one, “Edited since v1” or “Unnumbered” |
-| **Last visit** | The newest unpublished revision the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
+| **Last visit** | The newest revision the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
 | **Draft** (comment) | Unsent words in a comment box, kept with what they are about | `drafts`; “Draft”, “Drafts” |
 

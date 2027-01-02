@@ -92,7 +92,7 @@ lf-correspondence button:disabled {
 }
 lf-correspondence .desk {
   display: grid;
-  grid-template-columns: 306px minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr);
   max-width: 1720px;
   margin-inline: auto;
   outline: none;
@@ -224,7 +224,7 @@ lf-correspondence .list-seat {
   float: right;
   width: 44px;
   height: 44px;
-  margin: -62px 4px 18px 0;
+  margin-inline: 6px 4px;
 }
 lf-correspondence .bar-seat {
   flex: none;

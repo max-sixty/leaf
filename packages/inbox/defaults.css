@@ -94,7 +94,6 @@ lf-inbox {
     border: 0 solid var(--lf-rule);
     border-block-end-width: 1px;
     border-inline-end-width: 1px;
-    border-radius: 0;
   }
 
   .lf-inbox-shell[data-lf-has-icon-slot] .lf-inbox-bar {

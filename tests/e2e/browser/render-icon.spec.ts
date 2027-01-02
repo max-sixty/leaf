@@ -108,7 +108,7 @@ test("an icon seat holds the icon, toggles cleanly, and isolates chrome rest", a
   for (const k of ["x", "y"] as const) expectNear(iconBox[k], seatBox[k], 1);
   for (const k of ["width", "height"] as const)
     expectNear(iconBox[k], seatBox[k] - 2, 0.5);
-  await page.mouse.click(seatBox.x + seatBox.width / 2, seatBox.y + 0.5);
+  await page.mouse.click(seatBox.x + seatBox.width / 2, seatBox.y);
   await expect(panel).toHaveAttribute("data-lf-open", "threads");
   await expect(leaf).toHaveAttribute("aria-expanded", "true");
   await expect(leaf).toHaveAttribute("aria-label", /^Close\b/);

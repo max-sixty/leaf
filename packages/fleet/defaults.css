@@ -661,7 +661,6 @@ lf-fleet {
     border: 0 solid var(--lf-rule);
     border-block-end-width: 1px;
     border-inline-end-width: 1px;
-    border-radius: 0;
     background: var(--lf-box-paper, var(--lf-surface));
   }
 

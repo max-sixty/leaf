@@ -147,11 +147,18 @@ describe("source/js-lint", () => {
       ["js-children-spread"],
     );
     assert.deepStrictEqual(js("h.div.children(rows);"), []);
-    assert.deepStrictEqual(
-      js('h.input.attr("checked", picked ? "" : undefined);').map((f) => f.code),
-      ["js-checked-attribute"],
-    );
-    assert.deepStrictEqual(js('h.input.attr("checked", "");'), []);
+    for (const ticked of [
+      'h.input.attr("checked", picked ? "" : undefined);',
+      'picked ? h.input.attr("checked", "") : h.input;',
+      'h.input.attrs({ type: "checkbox", checked: picked });',
+    ]) {
+      assert.deepStrictEqual(
+        js(ticked).map((f) => f.code),
+        ["js-checked-attribute"],
+        ticked,
+      );
+    }
+    assert.deepStrictEqual(js('h.input.attrs({ type: "checkbox", ...rest });'), []);
     assert.deepStrictEqual(js("h.input.checked(picked);"), []);
   });
 

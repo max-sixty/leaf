@@ -106,21 +106,30 @@ const isOptionsLike = (node: unknown): boolean => {
   return node.type === "Identifier" && OPTIONS_ID_RE.test(String(node["name"]));
 };
 
-const hasBehaviorOption = (objNode: AstNode): boolean => {
+/** Whether an object literal names `option`. */
+const hasOption = (objNode: AstNode, option: string): boolean => {
   const properties = objNode["properties"];
   if (!Array.isArray(properties)) return false;
   for (const prop of properties) {
-    if (!isAstNode(prop)) continue;
-    if (prop.type === "SpreadElement") return true;
-    if (prop.type !== "Property") continue;
+    if (!isAstNode(prop) || prop.type !== "Property") continue;
     const key = prop["key"];
     if (prop["computed"] === true) continue;
-    if (isAstNode(key) && key.type === "Identifier" && key["name"] === "behavior") {
+    if (isAstNode(key) && key.type === "Identifier" && key["name"] === option) {
       return true;
     }
-    if (stringValue(key) === "behavior") return true;
+    if (stringValue(key) === option) return true;
   }
   return false;
+};
+
+/** Whether an object literal names `behavior`, or may, through a spread. */
+const hasBehaviorOption = (objNode: AstNode): boolean => {
+  const properties = objNode["properties"];
+  return (
+    hasOption(objNode, "behavior") ||
+    (Array.isArray(properties) &&
+      properties.some((prop) => isAstNode(prop) && prop.type === "SpreadElement"))
+  );
 };
 
 const isCaptureOption = (node: unknown): boolean => {
@@ -653,15 +662,15 @@ export const lintJs = (
       }
 
       // --- js-checked-attribute ---
-      // HTML's `checked` attribute sets only how a box starts. A literal value asks for
-      // just that.
+      // HTML's `checked` attribute sets only how a box starts, so a view that draws it
+      // from state, or chooses between a box with it and one without, loses an undo.
+      const [first] = args;
       if (
-        propName === "attr" &&
-        stringValue(args[0]) === "checked" &&
-        isAstNode(args[1]) &&
-        stringValue(args[1]) === undefined
+        isAstNode(first) &&
+        ((propName === "attr" && stringValue(first) === "checked") ||
+          (propName === "attrs" && hasOption(first, "checked")))
       ) {
-        add("js-checked-attribute", lineOf((args[0] as AstNode).start));
+        add("js-checked-attribute", lineOf(first.start));
       }
 
       // --- js-placement ---

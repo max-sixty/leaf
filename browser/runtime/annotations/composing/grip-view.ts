@@ -2,7 +2,7 @@
    as the comment box's view and the thread card's draw it: a box over the surface that
    takes no input itself, holding the band's four edges, which do
    (annotation-chrome.css, `.lf-surface-grip`). */
-import { Html } from "/vendor/effect-ui.js";
+import { Html } from "/vendor/effect.js";
 import { DRAG_TITLE } from "../../base/voice.js";
 
 export const gripView = <Msg>(h: Html.H<Msg>) =>

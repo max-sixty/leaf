@@ -514,7 +514,11 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         const holder = yield* claims.holder(pageDir);
         if (holder === null) return null;
         const open = yield* claims.sessionOpen(holder);
-        if (open || isTurnClosed(holder.session)) return { ...holder, open };
+        // `agy` tells Leaf nothing as it quits, whether or not a turn was running.
+        const left =
+          holder.session?.owner.kind === "antigravity" &&
+          turnIdOf(holder.session) !== null;
+        if (open || (isTurnClosed(holder.session) && !left)) return { ...holder, open };
         yield* sessions.endHarnessInstance(holder.claim.id);
         const ended = yield* claims.holder(pageDir);
         return ended === null ? null : { ...ended, open };

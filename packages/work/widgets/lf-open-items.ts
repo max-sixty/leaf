@@ -44,7 +44,7 @@ import {
   Work,
 } from "/runtime/leaf.js";
 import type { LfOpenItems } from "../registry.js";
-import { actionPress, buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { buttonView, buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
   renderInline,
@@ -275,7 +275,10 @@ const WorkReading = UiAtom.share(
       };
     });
     const doneQuestions: WorkRowEntry[] = work.answered
-      .filter((question) => !openTaskQuestionIds.has(question.id))
+      // An answer on its way may yet become a task, which the server's reading says.
+      .filter(
+        ({ id, answer }) => answer?.event !== null && !openTaskQuestionIds.has(id),
+      )
       .map((question) => {
         const answerEvent = question.answer?.event;
         const dropped = question.outcome === "dropped";
@@ -698,7 +701,7 @@ const OpenItems = Html.component({
     };
 
     const dismissPress = (item: string, label: string, focusNext: string) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-oi-symbol-press",
@@ -1037,7 +1040,7 @@ const OpenItems = Html.component({
                   task?.time ? h.el("lf-age").attr("datetime", task.time) : null,
                 ),
                 undoable
-                  ? actionPress(
+                  ? buttonView(
                       h,
                       "symbol",
                       "lf-oi-symbol-press",

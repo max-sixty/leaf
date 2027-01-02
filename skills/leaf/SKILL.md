@@ -149,7 +149,7 @@ the task line only for what no call shows (e.g. what work waits on).
 If the user asked a direct question, reply in one short chat line as soon as you know the
 answer, then build the page with the evidence and reasoning behind it. For a code review,
 start a fresh background subagent for fault-finding in the same turn while putting the
-change on the page (`references/page-authoring.md`, "Code reviews on a page"). For
+change on the page (`references/code-reviews.md`). For
 substantial new material late in a long session, start a fresh author subagent
 (`references/conversation-loop.md`, "New material").
 
@@ -260,6 +260,7 @@ while its full text is still in context—memories and compaction summaries drop
 - `references/page-authoring.md`: before writing a page or revising one.
 - `references/authoring-questions.md`: when the page or reply leaves anything for the
   user to decide or approve, before choosing widgets.
+- `references/code-reviews.md`: when the user asks for a code review.
 - `references/authoring-comparisons.md`: when comparing approaches, designs, wordings, or
   behavior.
 - `references/authoring-revisions.md`: before revising a handed-over page, proposing a

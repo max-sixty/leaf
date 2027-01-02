@@ -67,7 +67,7 @@ its own session and page.
 Brief workers for what the page needs: evidence behind findings, and for decisions, the
 question, result-titled options, and concrete comparisons (`authoring-questions.md`, "What a
 question holds"). Include the page path and task id so the worker updates and ends the
-task; code reviews use the brief in `page-authoring.md`, "Code reviews on a page".
+task; code reviews use the brief in `code-reviews.md`.
 Register any other Git worktrees or remote branches you or your workers change with
 `leaf session set` so the user can see everything the session changed.
 

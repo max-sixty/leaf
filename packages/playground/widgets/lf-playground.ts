@@ -185,7 +185,6 @@ const Field = Schema.Struct({
   name: Schema.String,
   kind: Schema.Literals(["one", "box", "boxes", "number", "texts", "text", "value"]),
   value: Schema.Json,
-  says: Schema.String,
   /** The values a choice of one or a list may hold, in the page's order. */
   options: Schema.Array(Schema.String),
   /** What the page gave it: its markup, or a script as the page loaded. */
@@ -367,44 +366,13 @@ const settingsOf = (
 };
 
 /** The form data that `settingsOf` reads as `values`. */
-const queryOf = (values: Values) =>
-  new URLSearchParams(
-    Object.entries(values).flatMap(([name, value]) =>
-      (Array.isArray(value) && value.length ? value : [words(value)]).map((each) => [
-        name,
-        String(each),
-      ]),
-    ),
-  ).toString();
-
-/** A label's words, with what its control holds for the `<output>` the view draws later. */
-const labelled = (node: Node, value: string): string => {
-  const { matches } = node as Partial<Element>;
-  if (matches?.call(node, "small, [aria-hidden], input, textarea")) return "";
-  if (matches?.call(node, "output")) return value;
-  return node.nodeType === Node.TEXT_NODE
-    ? node.nodeValue!
-    : [...node.childNodes].map((each) => labelled(each, value)).join("");
+const queryOf = (values: Values) => {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(values))
+    for (const each of Array.isArray(value) && value.length ? value : [words(value)])
+      query.append(name, String(each));
+  return query.toString();
 };
-
-/** What a field's controls hold, in the words of their labels. */
-const saidBy = (controls: readonly Control[]) =>
-  controls
-    .flatMap((control) => {
-      if (isSelect(control))
-        return [...control.selectedOptions].map((one) => one.label);
-      const { ariaLabel, checked, labels, type, value } = control as HTMLInputElement;
-      const label = labels?.[0];
-      const name = (ariaLabel ?? (label ? labelled(label, value) : ""))
-        .replace(/\s+/g, " ")
-        .trim();
-      if (/^(radio|checkbox)$/.test(type))
-        return checked ? [name || value] : controls.length > 1 ? [] : [`${name} off`];
-      return [
-        label?.querySelector("output") ? name : `${name} ${value.slice(0, 40)}`.trim(),
-      ];
-    })
-    .join(", ");
 
 const NEVER = new Set(["button", "submit", "reset", "image", "file"]);
 
@@ -639,7 +607,6 @@ const reading = (
           kind: kindOf(controls),
           options: optionsIn(controls),
           value: read(controls),
-          says: saidBy(controls),
           start: startOf(name, controls),
           answers: answers.has(name),
           form: all.indexOf(controls[0]!.form!),
@@ -1262,7 +1229,7 @@ function check(host: HTMLElement) {
     options: optionsIn(all),
   }));
   for (const preset of document.querySelectorAll<HTMLButtonElement>(
-    `button[commandfor="${CSS.escape(host.id)}"][command="--set"]:not([data-lf-gen])`,
+    `button[commandfor="${CSS.escape(host.id)}"][command="--set"]:not([data-lf-gen] *)`,
   )) {
     const label = preset.textContent?.trim();
     // A comment on it would land on the box around it.
@@ -1377,7 +1344,7 @@ type Parts = Readonly<{
   /** The words sent with the answer that stand among the buttons. */
   said: readonly SourceElement[];
   /** What holds the presets the user keeps: the element round the author's own `--keep`
-   *  button, or in Leaf's layout the choices' buttons. */
+   *  button, or in Leaf's layout the one that sends. */
   shelf: SourceElement | undefined;
   /** Each radio button's labels, with the button. */
   picks: ReadonlyMap<SourceElement, SourceElement>;
@@ -1453,10 +1420,6 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
       ? [node]
       : [],
   );
-  const sent = submits[0]?.form;
-  const footer = all.find(
-    ({ node, around }) => node.tag === "footer" && sent && around.at(-1) === sent,
-  );
   const picks = new Map<SourceElement, SourceElement>();
   const byId = new Map<string | undefined, SourceElement>();
   for (const { node, around } of all) {
@@ -1481,11 +1444,14 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
   return {
     submits: submits.map(({ node }) => node),
     picks,
-    sent,
+    sent: submits[0]?.form,
     said,
-    shelf:
-      all.find(({ node }) => isPreset(node, id, "--keep"))?.around.at(-1) ??
-      (Object.hasOwn(attrs, "controls") ? (footer?.node ?? sent) : undefined),
+    shelf: (
+      all.find(({ node }) => isPreset(node, id, "--keep")) ??
+      all.find(
+        ({ node }) => Object.hasOwn(attrs, "controls") && node === submits[0]?.node,
+      )
+    )?.around.at(-1),
     drawn: new Set(
       all.flatMap(({ node, around }) =>
         ["button", "form"].includes(node.tag) ||
@@ -1590,11 +1556,12 @@ const sentIn = (state: Props["state"]): Values | null => {
 };
 
 /** The presets the user keeps: what each sets, as form data, what of it a script worked
- *  out, and its name. */
-const keptIn = (state: Props["state"]) =>
-  Object.entries(state?.keep?.units ?? {}).flatMap(([query, { detail }]) =>
-    detail.name ? [{ query, name: detail.name, scripted: detail.scripted }] : [],
-  );
+ *  out, its name, and whether the settings stand there. */
+const keptIn = (state: Props["state"], fields: readonly Field[]) =>
+  Object.entries(state?.keep?.units ?? {}).flatMap(([query, { detail }]) => {
+    const stands = holds(valuesOf(fields), settingsOf(query, fields));
+    return detail.name ? [{ ...detail, name: detail.name, query, stands }] : [];
+  });
 
 // ---------- messages & model ----------
 
@@ -1817,10 +1784,22 @@ const over = (props: Props, { mine, fields }: Model, settings: Settings): Settin
   ),
 });
 
-/** Whether the form stands as the preset of `query` would set it. */
-const standsAt = ({ fields }: Model, query: string) => {
-  const sets = settingsOf(query, fields);
-  return Object.keys(sets).length > 0 && holds(valuesOf(fields), sets);
+/** What a kept preset calls a field: the words of the option picked, or else its name and
+ *  value. */
+const calledIn = (picks: Parts["picks"], name: string, value: Json) => {
+  for (const [label, { attrs }] of picks)
+    if (attrs.name === name && attrs.value === value)
+      return label.children
+        .map((node) =>
+          typeof node !== "string" &&
+          (node.tag === "small" || "aria-hidden" in node.attrs)
+            ? ""
+            : sourceText(node),
+        )
+        .join("")
+        .trim();
+  if (typeof value === "boolean") return value ? name : `no ${name}`;
+  return `${name} ${words(value).slice(0, 40)}`;
 };
 
 /** What an undo calls the playground. */
@@ -2096,7 +2075,9 @@ export const Playground = Html.component({
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
       if (holds(valuesOf(model.fields), sets)) return $;
-      const kept = keptIn(props.state).find((each) => each.query === query);
+      const kept = keptIn(props.state, model.fields).find(
+        (each) => each.query === query,
+      );
       const [next, commands] = set(
         props,
         model,
@@ -2110,14 +2091,14 @@ export const Playground = Html.component({
     PressedKeep: ($) => {
       const { props, model } = $;
       if (!props.state?.keep?.available) return $;
-      const stands = keptIn(props.state).find(({ query }) => standsAt(model, query));
+      const stands = keptIn(props.state, model.fields).find((each) => each.stands);
       const fields = model.fields.filter(({ sent }) => sent || settled(props));
       const scripted = scriptedIn(model.mine);
       const said = fields
         .filter(
           ({ name, value, start }) => !same(value, start) && !scripted.includes(name),
         )
-        .map(({ says }) => says);
+        .map(({ name, value }) => calledIn(partsOf(props).picks, name, value));
       const name = stands?.name ?? (said.join(" · ") || "As first shown");
       const settings = stands?.query ?? queryOf(valuesOf(fields));
       return $.run(
@@ -2377,22 +2358,21 @@ export const Playground = Html.component({
     };
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
-      const button = renderSource(h, node, {
-        attrs: {
-          // In a form, the browser leaves a button that names a command and no type idle.
-          type: "button",
-          style: asPicked(node, settingsOf(query, model.fields)),
-          ...(laidOut && { class: buttonFace("word", node.attrs.class) }),
-        },
-      });
-      return asPreset(asButton(button), query);
-    };
-    const asPreset = (button: PressButton<Msg>, query: string) => {
       const sets = settingsOf(query, model.fields);
-      const some = Object.keys(sets).length > 0;
+      const keys = Object.keys(sets);
+      const button = asButton(
+        renderSource(h, node, {
+          attrs: {
+            // In a form, the browser leaves a button that names a command and no type idle.
+            type: "button",
+            style: asPicked(node, sets),
+            ...(laidOut && { class: buttonFace("word", node.attrs.class) }),
+            "aria-pressed": String(keys.length > 0 && holds(values, sets)),
+            ...sentAttrs(marked && keys.length > 0 && holds(sent, sets)),
+          },
+        }),
+      );
       return button
-        .attrs(sentAttrs(marked && some && holds(sent, sets)))
-        .attr("aria-pressed", standsAt(model, query) ? "true" : "false")
         .on("pointerenter", ({ pointerType }) =>
           pointerType === "touch" ? undefined : Message.AimedPreset({ query }),
         )
@@ -2403,16 +2383,13 @@ export const Playground = Html.component({
         .on("blur", Message.LeftPreset({ query }));
     };
 
-    const kept = interactive ? keptIn(props.state) : [];
+    const kept = interactive ? keptIn(props.state, model.fields) : [];
     // A toggle: pressed while the settings stand at a kept preset, and a press then takes
     // that one away, so no kept preset carries a control of its own.
     const asKeep = (button: PressButton<Msg>) =>
       button
         .attrs({ type: "button", commandfor: props.id, command: "--keep" })
-        .attr(
-          "aria-pressed",
-          kept.some(({ query }) => standsAt(model, query)) ? "true" : "false",
-        );
+        .attr("aria-pressed", kept.some(({ stands }) => stands) ? "true" : "false");
     const drawShelf = () => [
       laidOut &&
         actionPress(h, "symbol", "", "Keep these settings", { action: "keep" }, asKeep),
@@ -2423,13 +2400,12 @@ export const Playground = Html.component({
           .attrs({ role: "group", "aria-label": "Kept settings", "data-lf-gen": "1" })
           .children(
             kept.map(({ query, name }) =>
-              actionPress(h, "word", "", undefined, {}, (press) =>
-                asPreset(press.key(query).children(name), query).attrs({
-                  commandfor: props.id,
-                  command: "--set",
-                  value: query,
-                }),
-              ),
+              drawPreset({
+                tag: "button",
+                key: query,
+                attrs: { commandfor: props.id ?? "", command: "--set", value: query },
+                children: [name],
+              }),
             ),
           ),
     ];

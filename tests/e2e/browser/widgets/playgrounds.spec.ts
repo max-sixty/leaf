@@ -2305,7 +2305,7 @@ test("settings the user keeps come back whole, over a reload and a new version",
   await pg.getByRole("slider").focus();
   for (let size = 20; size < 26; size++) await page.keyboard.press("ArrowRight");
   await sending(page, "the first kept", () => keep.click());
-  await expect(kept).toHaveText(["Framed · Size, 26 px"]);
+  await expect(kept).toHaveText(["Framed · size 26"]);
   await expect(keep).toHaveAttribute("aria-pressed", "true");
   const first = "style=framed&size=26&photo=on&area=676";
   expect(await held()).toBe(first);
@@ -2315,7 +2315,7 @@ test("settings the user keeps come back whole, over a reload and a new version",
   await pg.getByRole("checkbox").click();
   await expect(keep).toHaveAttribute("aria-pressed", "false");
   await sending(page, "the second kept", () => keep.click());
-  await expect(kept).toHaveText(["Framed · Size, 26 px", "Loud · Photo off"]);
+  await expect(kept).toHaveText(["Framed · size 26", "Loud · no photo"]);
   const second = "style=plain&mood=loud&size=12&area=144";
 
   // Pointing at one shows it, and leaves the form as it is.
@@ -2341,7 +2341,7 @@ test("settings the user keeps come back whole, over a reload and a new version",
 
   // Pressed on a kept one, the button takes it away, which Undo takes back.
   await sending(page, "one taken away", () => keep.click());
-  await expect(kept).toHaveText(["Framed · Size, 26 px"]);
+  await expect(kept).toHaveText(["Framed · size 26"]);
   expect(await held()).toBe(second);
   await undo(page);
   await expect(kept).toHaveCount(2);
@@ -2352,6 +2352,16 @@ test("settings the user keeps come back whole, over a reload and a new version",
     changed: ["mood", "photo", "area"],
   });
   await expect(kept.last()).toHaveAttribute("data-lf-playground-sent", "");
+
+  // What the script set names none, on one brought back and then changed too.
+  await pick("Framed");
+  await sending(page, "a third kept", () => keep.click());
+  await expect(kept.last()).toHaveText("Framed · Loud · no photo");
+  await pick("Calm");
+  await sending(page, "the third again", () => kept.last().click());
+  await pg.getByRole("checkbox").click();
+  await sending(page, "a fourth kept", () => keep.click());
+  await expect(kept.last()).toHaveText("Framed · Loud");
 });
 
 test("an author's own button keeps the settings, and holds what it keeps beside it", async ({

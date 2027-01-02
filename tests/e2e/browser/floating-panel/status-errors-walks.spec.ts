@@ -919,9 +919,10 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     else await expect(peek).toHaveCount(0);
   };
   await expectPlaceholder(page, new RegExp(`^${words}`));
-  // Once it has stood this long, the peek takes it up the moment the field drops it.
-  await page.clock.runFor(4100);
   await expect(peek).toHaveCount(0);
+  await page.clock.runFor(4100);
+  await shows(true);
+  await expectPlaceholder(page, /^Comment…/);
 
   await test.step("a draft in the field", async () => {
     await writeField(field(page), "Is this the");
@@ -929,8 +930,8 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await expect(field(page)).toHaveJSProperty("value", "Is this the");
     await writeField(field(page), "");
     await page.keyboard.press("Escape");
-    await expect(peek).toHaveCount(0);
-    await expectPlaceholder(page, new RegExp(`^${words}`));
+    await shows(true);
+    await expectPlaceholder(page, /^Comment…/);
   });
 
   await test.step("an answered thread open in the panel", async () => {
@@ -940,7 +941,7 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await expect(viewOf(page, "thread").locator(".lf-msg")).toHaveCount(2);
     await shows(true);
     await pressKeys(page, "Escape");
-    await expect(peek).toHaveCount(0);
+    await shows(true);
   });
 
   await test.step("Leaf's menu, which says it itself", async () => {
@@ -949,6 +950,7 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await expect(viewOf(page, "menu")).toContainText(words);
     await shows(false);
     await pressKeys(page, "Escape");
+    await shows(true);
   });
 
   await test.step("the panel folded, whose icon keeps its tooltip away", async () => {
@@ -968,7 +970,7 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     page,
     ({ code, values }) =>
       code === "moved-without-input" &&
-      JSON.stringify(values["beside"]).includes("div.lf-fp-peek"),
+      JSON.stringify(values).includes("div.lf-fp-peek"),
   );
 });
 
@@ -1134,8 +1136,8 @@ test("a call waiting for the user is named whole, and once", async ({
   part = { step: { kind: "awaiting_user", since: null, call: { tool: "Bash" } } };
   await appendComment(served, "And the date?");
   await page.setViewportSize({ width: 1440, height: 740 });
-  await expectPlaceholder(page, /^Waiting for you in Codex to allow Bash/);
-  await expect(peek).toHaveCount(0);
+  await whole("Waiting for you in Codex to allow Bash");
+  await expectPlaceholder(page, /^Comment…/);
 });
 
 test("the field's title gives a status whole only where the field cuts it short", async ({

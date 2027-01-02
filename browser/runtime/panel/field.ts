@@ -8,7 +8,6 @@
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
-import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import {
   isLocationWithin,
   focusDestination,
@@ -48,7 +47,6 @@ import {
   REPLY_HINT,
   voiceOf,
   voicedNodes,
-  type Words,
   wordsText,
 } from "../base/voice.js";
 import { blurToReading } from "../readings/focus-return.js";
@@ -86,7 +84,7 @@ import { agentAtom, unsentAtom } from "../state/semantic-state.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
-import { panelStatus } from "./page-status.js";
+import { panelStatus, statusEntryAtom } from "./page-status.js";
 import { type RenderedThread, panelDrawnAtom } from "../records/thread/card.js";
 import {
   datedWords,
@@ -452,72 +450,32 @@ export const createField = Effect.fnUntraced(function* (
   );
   const unsaidReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
   // Whether the agent's status has asked the user to act for `NOTICE_MS` (state/
-  // status-copy.ts, `asks`). From then on the user can read it whole in one of two
-  // places: the page's field, or the peek wherever the field doesn't have it, as while
-  // folded or under a draft, or is too narrow for it. A notice or selected words pass in
-  // the field without moving the status to the peek. The wait lets a lost connection come
-  // back. Leaf's menu says it too, and so does an open thread whose own word is all that
-  // Leaf says in the status. An updated Leaf's server answers nothing this page reads,
-  // which the status takes for a page offline, so while the reload it needs is owed the
-  // peek offers that instead.
-  const openThreadSays = (said: Words | undefined, get: AtomRead) => {
+  // status-copy.ts, `asks`), which lets a lost connection come back first. From then on
+  // the peek says it whole, at every width, and the page's field offers Comment…
+  // (`fieldReading`). “No agent” names nothing to do and always fits, so the field keeps
+  // it, and the peek says it only where the field can't. An updated Leaf's server answers
+  // nothing this page reads, which the status takes for a page offline, so while the
+  // reload it needs is owed the peek offers that instead.
+  const statusStandsAtom = lasting(
+    (get) => panelStatus(get).asks && !get(reloadOwedAtom),
+  );
+  const nobodyAsks = (get: AtomRead) =>
+    get(statusEntryAtom).status.kind === "unclaimed";
+  const fieldSaysNobody = (get: AtomRead) =>
+    nobodyAsks(get) &&
+    shows(get) &&
+    !panel.top(get)?.thread &&
+    pageWaits(get) === null &&
+    ["status", "notice", "selection"].includes(get(reading).says);
+  // What says the status in the peek's place while it stands open: Leaf's menu, or a
+  // thread whose own word is all that Leaf says in the status.
+  const viewSaysStatus = (get: AtomRead) => {
+    if (panel.shows("menu", get)) return true;
     const thread = panel.thread(get);
     const word = thread && threadLeading(thread, get(agentAtom))?.word;
+    const said = panelStatus(get).summaryParts[0];
     return Boolean(word && said && wordsText(said) === wordsText(word));
   };
-  const statusAsks = (get: AtomRead) => {
-    const { asks, summaryParts } = panelStatus(get);
-    return (
-      asks &&
-      !get(reloadOwedAtom) &&
-      !panel.shows("menu", get) &&
-      !openThreadSays(summaryParts[0], get)
-    );
-  };
-  const fieldHasStatus = (get: AtomRead) =>
-    shows(get) &&
-    ["status", "notice", "selection"].includes(get(reading).says) &&
-    !panel.top(get)?.thread &&
-    pageWaits(get) === null;
-  const statusStandsAtom = lasting(statusAsks);
-  const statusLineAtom = Atom.make((get) =>
-    fieldHasStatus(get) && get(reading).says === "status"
-      ? wordsText(get(reading).words)
-      : null,
-  );
-  // The line last found too wide for the field, and the width the field needs for it. The
-  // line leaves the field once it is cut (`face`), so this outlives each time the field
-  // says something else, and the line comes back only where it fits.
-  let cut: { line: string; needs: number } | null = null;
-  const statusCutAtom = Atom.make((get): boolean => {
-    if (!get(statusStandsAtom)) return false;
-    const line = get(statusLineAtom);
-    if (line === null) return cut !== null;
-    const sized = sizeObserver(([entry]) => {
-      const editor = entry!.target;
-      const words = editor.querySelector(".lf-compose-placeholder-words");
-      if (cut?.line !== line)
-        cut =
-          words && words.scrollWidth > words.clientWidth
-            ? {
-                line,
-                needs: editor.clientWidth - words.clientWidth + words.scrollWidth,
-              }
-            : null;
-      else if (editor.clientWidth >= cut.needs) cut = null;
-      get.setSelf(cut !== null);
-    });
-    // The field may be drawn only after this reading, as when a thread over it closes.
-    const drawn = nextRender(() => {
-      const editor = fieldEditor(PAGE_BOX);
-      if (editor) sized.observe(editor);
-    });
-    get.addFinalizer(() => {
-      cancelRender(drawn);
-      sized.disconnect();
-    });
-    return cut?.line === line;
-  });
   // What the user did that waits to send leads it at once, where the user can't see the
   // page field's words and no message of the open thread says so, as none does for a
   // reaction.
@@ -527,7 +485,7 @@ export const createField = Effect.fnUntraced(function* (
       thread?.workflows.flatMap(({ unsent, message }) => (unsent ? [message] : [])),
     );
     const rest =
-      get(statusStandsAtom) && (!fieldHasStatus(get) || get(statusCutAtom))
+      get(statusStandsAtom) && !viewSaysStatus(get) && !fieldSaysNobody(get)
         ? panelStatus(get).summaryParts
         : [];
     const unsent =
@@ -689,7 +647,6 @@ export const createField = Effect.fnUntraced(function* (
     key: string | null,
     drawn: RenderedThread | null = null,
     get: AtomRead = read,
-    statusInPeek = false,
   ): FieldReading {
     const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
     // A retained field can repaint between a thread leaving the reading and its route
@@ -749,7 +706,11 @@ export const createField = Effect.fnUntraced(function* (
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
       status: () =>
-        statusInPeek ? null : pageWaits(get) ? [] : panelStatus(get).summaryParts,
+        pageWaits(get)
+          ? []
+          : get(statusStandsAtom) && !nobodyAsks(get)
+            ? null
+            : panelStatus(get).summaryParts,
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
       pagePress: () => (pageOffer ? pressReading(pageOffer, get) : null),
@@ -840,9 +801,9 @@ export const createField = Effect.fnUntraced(function* (
     get(reading).says === "error" ? fieldError(get) : null,
   );
   function face(get: AtomRead) {
+    const now = get(reading);
     const key = panel.top(get)?.thread ?? null;
     const drawn = get(drawnAtom);
-    const now = get(statusCutAtom) ? fieldReading(key, drawn, get, true) : get(reading);
     const closed = modeSays(get) !== null;
     return {
       thread: key,

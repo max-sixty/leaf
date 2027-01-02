@@ -195,13 +195,28 @@ test("a website example shows its public session reference and keeps it across f
     ).toBe("239383829012");
     await page.keyboard.press("Escape");
 
-    for (const [nextMode, statusWords, ref] of [
-      ["503", /Page offline/, "239383829013"],
-      ["bad-json", /Latest changes not shown/, "239383829014"],
+    for (const [nextMode, says, ref] of [
+      [
+        "503",
+        () =>
+          expect(page.locator(".lf-fp-peek[data-lf-shown]")).toContainText(
+            "Page offline",
+          ),
+        "239383829013",
+      ],
+      [
+        "bad-json",
+        () =>
+          expect(panelField(page)).toHaveAttribute(
+            "placeholder",
+            /Latest changes not shown/,
+          ),
+        "239383829014",
+      ],
     ] as const) {
       mode = nextMode;
       served.nudge();
-      await expect(panelField(page)).toHaveAttribute("placeholder", statusWords);
+      await says();
       await expect(
         (await aboutThisPage(page)).locator(
           "dt:text-is('Session reference') + dd > span",

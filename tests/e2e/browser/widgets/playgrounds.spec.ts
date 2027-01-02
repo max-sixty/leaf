@@ -2738,7 +2738,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
         beforeTop: parseFloat(before.top),
         beforeLeft: parseFloat(before.left),
         beforeContent: before.content,
-        beforeMask: before.maskImage,
+        beforeImage: before.backgroundImage,
         beforeRadius: before.borderTopLeftRadius,
         afterContent: after.content,
         afterTop: parseFloat(after.top),
@@ -2754,7 +2754,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
   ] as const) {
     const g = await badgeGeometry(sel);
     expect(g.beforeSize).toBeGreaterThanOrEqual(16);
-    expect(g.beforeMask).toBe("none");
+    expect(g.beforeImage).toBe("none");
     expect(g.afterContent).not.toBe("none");
     expectNear(g.beforeLeft + g.beforeSize / 2, g.inputCenterX, 2);
     expectNear(g.beforeTop + g.beforeSize / 2, g.inputCenterY, 2);
@@ -4598,13 +4598,13 @@ test(
         .map((markup, at) =>
           bar(
             at,
-            `${markup}\n<footer><button>Use it</button><button>Change it</button></footer>`,
+            `${markup}\n<footer><button name="act" value="use">Use it</button><button name="act" value="change">Change it</button></footer>`,
           ),
         )
         .join(
           "",
         )}<lf-playground id="buttons" label="Which?" controls="top"><form><footer>
-<button>Approve the plan</button><button>Request changes</button><button>Hold for later</button>
+<button name="act" value="approve">Approve the plan</button><button name="act" value="change">Request changes</button><button name="act" value="hold">Hold for later</button>
 </footer></form><p>The preview.</p></lf-playground>`,
     );
     const middle = async (each: Locator) => {

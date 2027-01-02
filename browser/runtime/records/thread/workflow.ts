@@ -24,6 +24,7 @@ import {
   agentText,
   leafText,
   type Said,
+  refusedInAgent,
   waitsInAgent,
   type Words,
 } from "../../base/voice.js";
@@ -67,6 +68,7 @@ const REASON_WORDS: Record<
   Exclude<NonNullable<Workflow["reason"]>, "awaiting_user">,
   (agent: string) => string
 > = Object.freeze({
+  refused: (agent) => refusedInAgent(agent).text,
   stopped: () => "Stopped",
   quiet: (agent) => `${capitalized(agent)} went quiet`,
   undelivered: (agent) => `Still queued for ${agent}`,
@@ -101,6 +103,7 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
       : leafText(REASON_WORDS[reason ?? "quiet"](agent));
   if (state === "running") return agentText("On it");
   if (reason === "delivery_failed") return NOT_ANSWERED;
+  if (reason === "refused") return refusedInAgent(agent);
   return workflow.delivered
     ? leafText("Delivered")
     : workflow.launching

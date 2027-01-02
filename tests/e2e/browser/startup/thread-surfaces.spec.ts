@@ -496,7 +496,7 @@ test("a group's comment button stands clear of its answers when the page hides i
   const served = await serve(
     leafPage(
       "Hidden headings",
-      '<h1>Hidden headings</h1><lf-group id="sr"><h2 class="sr">Which tree?</h2>' +
+      '<h1>Hidden headings</h1><lf-group id="sr"><hgroup><h2 class="sr">Which tree?</h2><p>Both stand.</p></hgroup>' +
         `${answers("sr")}</lf-group><lf-group id="gone"><h2 hidden>Which plank?</h2>` +
         `${answers("gone")}</lf-group><lf-group id="narrow"><h2 class="narrow">Which nail?</h2>` +
         `${answers("narrow")}</lf-group><lf-tabs id="tabs"><lf-tab id="now" label="Now"><p>Now.</p></lf-tab>` +

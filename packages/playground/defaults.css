@@ -1289,3 +1289,18 @@ lf-playground[controls] > .lf-playground-pictures {
     transform-origin: 0 0;
   }
 }
+.lf-playground-marks {
+  position: absolute;
+  inset: 0;
+
+  & > i {
+    position: absolute;
+    border-radius: 3px;
+    outline: 2px solid var(--lf-accent);
+    outline-offset: 0;
+  }
+  & > .words {
+    outline: 0;
+    background: color-mix(in srgb, var(--lf-warn) 45%, transparent);
+  }
+}

@@ -214,7 +214,7 @@ export function lookAt(copy: HTMLElement): Look {
 }
 
 /** One thing an option changes: where it stands now, and where it would. */
-type Change = Readonly<{ now: Box; then: Box }>;
+type Change = Readonly<{ now: Box; then: Box; words: boolean }>;
 
 const said = ({ node, words, kids }: Look): string =>
   `${node.nodeName}\0${words}\0${kids.map(said).join("\0")}`;
@@ -290,7 +290,8 @@ export function changesBetween(now: Look, then: Look): Change[] {
   const changes: Change[] = [];
   const moved: Change[] = [];
   const add = (to: Change[], now: Box, then: Box, ...of: (Look | undefined)[]) => {
-    if (of.some((look) => look && hasArea(look.seen))) to.push({ now, then });
+    if (of.some((look) => look && hasArea(look.seen)))
+      to.push({ now, then, words: of.some((look) => look?.words) });
   };
   const visit = (a: Look, b: Look) => {
     const found = changes.length + moved.length;
@@ -325,6 +326,19 @@ const LEAST = 0.6;
 const TALL = 200;
 const LOW = 96;
 
+// Rings each thing that changed, and lights the words that did.
+function mark(frame: HTMLElement, boxes: readonly (Box & { words: boolean })[]) {
+  const over = document.createElement("div");
+  over.className = "lf-playground-marks";
+  for (const box of boxes) {
+    const each = document.createElement("i");
+    each.className = box.words ? "words" : "";
+    each.style.cssText = `left: ${box.left}px; top: ${box.top}px; width: ${wideOf(box)}px; height: ${tallOf(box)}px`;
+    over.append(each);
+  }
+  frame.append(over);
+}
+
 /** Show in `frames` the part of each copy that holds the largest of `changes` and as many of
  *  the rest as fit at a size that can be read, both at one scale and never larger than
  *  life. */
@@ -338,7 +352,7 @@ export function show(
     Math.min(wide / (wideOf(box) + 2 * PAD), TALL / (tallOf(box) + 2 * PAD));
   const sizeOf = ({ now, then }: Change) => Math.max(areaOf(now), areaOf(then));
   const [largest, ...rest] = changes.toSorted((a, b) => sizeOf(b) - sizeOf(a));
-  let held = largest!;
+  let held: Omit<Change, "words"> = largest!;
   for (const each of rest) {
     const both = {
       now: union([held.now, each.now])!,
@@ -376,5 +390,22 @@ export function show(
     frames[at]!.style.blockSize = `${h * scale}px`;
     (page.frameElement as HTMLElement).style.transform =
       `scale(${scale}) translate(${x}px, ${y}px)`;
+    const marked = changes.flatMap((change) => {
+      const box = at ? change.then : change.now;
+      const [dx, dy] = [corner.left - left, corner.top - top];
+      return hasArea(box)
+        ? [
+            {
+              left: (box.left + dx) * scale,
+              top: (box.top + dy) * scale,
+              right: (box.right + dx) * scale,
+              bottom: (box.bottom + dy) * scale,
+              words: change.words,
+            },
+          ]
+        : [];
+    });
+    frames[at]!.querySelector(".lf-playground-marks")?.remove();
+    if (marked.length) mark(frames[at]!, marked);
   }
 }

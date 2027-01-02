@@ -1,7 +1,7 @@
 /**
  * Behavioral contract tests for Codex delivery, hooks, transcript confirmation,
  * embedded App Server turns, dialog tracking, and the `makeOffers`/`runAdapter`
- * state machine (`server/agents/codex.ts`, `codex-adapter.ts`, `codex-dialog.ts`,
+ * state machine (`server/agents/codex.ts`, `codex-adapter.ts`, `codex-observer.ts`,
  * `codex-transcript.ts`, `hook-transport.ts`, `hooks.ts`, `delivery.ts`).
  *
  * Covers what `server/integration/codex-adapter.test.ts` and
@@ -28,6 +28,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { prepareCodexDelivery } from "../../worker/server/agent";
 import { startMockUnixAppServer } from "../../worker/server/test-fixtures";
+import type { MockAppServerSocket } from "./app-server-test-helpers";
 import { cmdClaim } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
 import { isDarwin } from "../platform/fs-ops";
@@ -2282,6 +2283,62 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
 // ============================================================================
 
 describe("codex adapter contracts — approval wait, Stop policy race & reminder/context sizing", () => {
+  it.live(
+    "ends the session as Codex says it unloaded the thread, unless it is open again",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const sockRoot = yield* fs.makeTempDirectoryScoped({ prefix: "lf-cx-" });
+        const controlDir = pathService.join(sockRoot, "app-server-control");
+        yield* fs.makeDirectory(controlDir, { recursive: true });
+        const connected = yield* Deferred.make<MockAppServerSocket>();
+        yield* startMockUnixAppServer(
+          pathService.join(controlDir, "app-server-control.sock"),
+          (msg, sock) => {
+            if ("id" in msg) sock.send({ id: msg["id"], result: {} });
+            else Deferred.doneUnsafe(connected, Exit.succeed(sock));
+          },
+        );
+        const lockPath = pathService.join(sockRoot, "thread.lock");
+
+        yield* withCodexTask({ claim: false, env: { CODEX_HOME: sockRoot } }, (t) =>
+          Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const lockScope = yield* Scope.make();
+            yield* (yield* FileLock)
+              .acquire(lockPath)
+              .pipe(Effect.provideService(Scope.Scope, lockScope));
+            yield* sessions.ensure(SESSION_ID, { kind: "codex-thread", lockPath });
+            yield* t.claimPage(t.pageDir, "acq-unload");
+            const adapter = yield* Effect.forkScoped(
+              runAdapter(CODEX_HARNESS, "codex"),
+            );
+            const sock = yield* Deferred.await(connected);
+            const unload = (threadId: string) =>
+              Effect.sync(() => {
+                sock.send({ method: "thread/closed", params: { threadId } });
+              }).pipe(Effect.andThen(Effect.sleep(Duration.millis(200))));
+            const ended = Effect.map(
+              sessions.readLifecycle(SESSION_ID),
+              (session) => session?.endedAt != null,
+            );
+
+            yield* unload(SESSION_ID);
+            assert.isFalse(yield* ended);
+
+            yield* Scope.close(lockScope, Exit.void);
+            yield* unload("another-thread");
+            assert.isFalse(yield* ended);
+
+            yield* unload(SESSION_ID);
+            assert.strictEqual(yield* Fiber.join(adapter), 0);
+            assert.isTrue(yield* ended);
+          }),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "tracks terminal approval/user-input dialogs through runAdapter and clears when answered or adapter exits",
     () =>

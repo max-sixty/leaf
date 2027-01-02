@@ -1,3 +1,4 @@
+import { sessionKey } from "../platform/session-paths";
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -14,13 +15,7 @@ import {
 import { canonicalPath } from "./files";
 import { defineRecord, pageExists, tolerantOptional } from "./records";
 import { RecordCorruptError } from "../platform/refusals";
-import {
-  holdMode,
-  pageKeyOfCanonical,
-  sessionKey,
-  sha256Hex,
-  StateHome,
-} from "./state-home";
+import { holdMode, pageKeyOfCanonical, sha256Hex, StateHome } from "./state-home";
 
 const SampleSchema = Schema.Struct({
   name: Schema.String,

@@ -45,7 +45,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
-  aimedAt,
   Announce,
   Focus,
   type WidgetComponent,
@@ -54,7 +53,6 @@ import {
   renderSource,
   Kept,
   Leaf,
-  UndoAction,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -829,25 +827,6 @@ const reading = (
             },
             { signal },
           );
-        // The second click of a double-click on a choice's word selects the word, and Leaf
-        // keeps it from the choice (dom/widget-elements.ts), so the first was on its way to
-        // the word too. Heard in capture, before Leaf stops it.
-        let picked: { label: Element | null; held: Values } | null = null;
-        window.addEventListener(
-          "click",
-          (event) => {
-            const target = event.target as Element;
-            // A label's click clicks its control too.
-            if (target.matches("input")) return;
-            const label = ours(event) ? target.closest("label") : null;
-            const first = picked;
-            picked = event.detail === 1 ? { label, held: last } : null;
-            if (event.detail < 2 || !label || label !== first?.label) return;
-            if (!aimedAt(event, label) && !same(first.held, last))
-              send(Message.ReachedForWords());
-          },
-          { capture: true, signal },
-        );
         yield* registered(() =>
           onPress((start) => {
             begin(start);
@@ -1614,9 +1593,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Recorded: { settings: Settings, delivery: Schema.String },
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
-  /** A double-click on a choice's words selected a word, and its first click had set the
-   *  choice. */
-  ReachedForWords: {},
   PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
@@ -1674,7 +1650,9 @@ const Model = Schema.Struct({
   unsent: Schema.Boolean,
   /** The last of those it refused, until it takes a later one or all are answered. */
   owed: Schema.NullOr(Settings),
+  /** The preset the pointer or the keys are on, and whether the preview still shows it. */
   aimed: Schema.NullOr(Schema.String),
+  shown: Schema.Boolean,
   /** The option whose words the line under its setting shows, where the user aims. */
   near: Schema.NullOr(Schema.String),
   /** The ⓘ whose frames are open, and how its picture stands: while the pointer or the
@@ -1934,6 +1912,7 @@ export const Playground = Html.component({
       unsent: Boolean(held),
       owed: null,
       aimed: null,
+      shown: false,
       near: null,
       tip: null,
       held: "left",
@@ -1950,8 +1929,8 @@ export const Playground = Html.component({
       const moved = ({ name, value }: Field) => !same(before[name], value);
       // Once the form moves, as on an undo, it shows, though the pointer may still be on
       // a preset.
-      const aimed = fields.some(moved) ? null : $.model.aimed;
-      const model = { ...$.model, fields, seen, needs, buttons, aimed };
+      const shown = $.model.shown && !fields.some(moved);
+      const model = { ...$.model, fields, seen, needs, buttons, shown };
       const byHand = (field: Field) => field.name === hand && moved(field);
       // One that was theirs already and that this gesture leaves alone is theirs still.
       const own = (field: Field) =>
@@ -2042,8 +2021,6 @@ export const Playground = Html.component({
       const [next, commands] = set($.props, $.model, mine);
       return $.set(next).run(...commands);
     },
-    ReachedForWords: ($) =>
-      $.model.unsent ? $ : $.run(UndoAction.make({ verb: "tune" })),
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       if (props.readonly) return $;
@@ -2058,10 +2035,10 @@ export const Playground = Html.component({
       );
       return $.set({ ...next, tip: null, pictured: null }).run(...commands);
     },
-    AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
+    AimedPreset: ($, { query }) => $.evolve({ aimed: query, shown: true }),
     LeftPreset: ($, { query }) =>
-      $.model.aimed === query ? $.evolve({ aimed: null }) : $,
-    StoppedAiming: ($) => $.evolve({ aimed: null }),
+      $.model.aimed === query ? $.evolve({ aimed: null, shown: false }) : $,
+    StoppedAiming: ($) => $.evolve({ shown: false }),
     // Leaving the setting whose ⓘ was left closes its frames.
     AimedOption: ($, { option }) =>
       $.evolve({ near: option, ...(!option && letGo($.model)) }),
@@ -2183,7 +2160,7 @@ export const Playground = Html.component({
     // set, and the sheet draws each setting as a press would leave it, from a mark on each
     // control and on a radio's label: "on" for what the press would select or change, and
     // "off" for what it would deselect.
-    const aimed = model.aimed === null ? {} : settingsOf(model.aimed, model.fields);
+    const aimed = model.shown ? settingsOf(model.aimed!, model.fields) : {};
     const then = { ...values, ...aimed };
     const wouldBe = (control: SourceElement) => {
       const { name = "", value = "on" } = control.attrs;
@@ -2321,9 +2298,13 @@ export const Playground = Html.component({
           },
         }),
       );
+      // A move aims, where an enter also comes as the page scrolls a preset under a pointer
+      // at rest. WebKit sends a move then too, so there the scroll still aims.
       return button
-        .on("pointerenter", ({ pointerType }) =>
-          pointerType === "touch" ? undefined : Message.AimedPreset({ query }),
+        .on("pointermove", ({ pointerType }) =>
+          pointerType === "touch" || model.aimed === query
+            ? undefined
+            : Message.AimedPreset({ query }),
         )
         .on("pointerleave", Message.LeftPreset({ query }))
         .on("focus", ({ focusVisible }) =>

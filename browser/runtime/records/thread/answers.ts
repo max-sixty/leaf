@@ -34,7 +34,7 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused, onLocationChange } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { setAttrIfChanged } from "../../lib/dom-diff.js";
-import { scrollStarts, stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
+import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
 import { scrollLimit } from "../../shared/scroll-range.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
@@ -113,13 +113,11 @@ export function threadAnswers({
   // The box watched for what brings those replies into sight.
   let watched: { scroller: HTMLElement; stop: () => void } | null = null;
   // How the box and the transcript stood as the latest draw began (`measure`): the box's
-  // offset, how many moves Leaf had started in it, and the last message then drawn with
-  // where it stood in the transcript.
+  // offset, and the last message then drawn with where it stood in the transcript.
   type Measured = {
     limit: number;
     height: number;
     top: number;
-    starts: number;
     last: HTMLElement | null;
     lastTop: number;
   };
@@ -267,16 +265,12 @@ export function threadAnswers({
     if (places) reveal = stands ? { above, top } : null;
   }
 
-  // The thread can be laid out halfway through a draw, once what the draw takes away is
-  // gone and before what it adds is in, as a message's editor and its words, which pulls
-  // back a box standing near its end. The box goes back where it stood, less the height
-  // that left above the last message, which scroll anchoring has already taken off. A box
-  // Leaf moved meanwhile stands where it was put.
-  function restoreScrollTop(
-    scroller: HTMLElement,
-    { top, starts, last, lastTop }: Measured,
-  ) {
-    if (readerScrolls(scroller) || scrollStarts(scroller) !== starts) return;
+  // WebKit can lay the thread out halfway through a draw, once the rows it takes away are
+  // gone and before those it adds are in, which pulls back a box standing near its end.
+  // The box goes back where it stood, less the height that left above the last message,
+  // which scroll anchoring has already taken off.
+  function restoreScrollTop(scroller: HTMLElement, { top, last, lastTop }: Measured) {
+    if (readerScrolls(scroller)) return;
     const stood = top + Math.min(0, (last?.offsetTop ?? 0) - lastTop);
     if (scroller.scrollTop < stood) setScroll(scroller, { top: stood });
   }
@@ -363,7 +357,7 @@ export function threadAnswers({
      *  not yet fitted, or New reply stands; never where no box scrolls the thread. */
     answering: () => Boolean(box() && (unfitted || stands)),
     /** Reads how the box and the transcript stand, as a draw begins, for the `drawing`
-     *  call that follows its commit, or `drawn` where none does. */
+     *  call that follows its commit. */
     measure() {
       const scroller = box();
       const key = drawn && lastMessage(drawn);
@@ -373,16 +367,10 @@ export function threadAnswers({
             limit: scrollLimit(scroller),
             height: transcript().getBoundingClientRect().height,
             top: scroller.scrollTop,
-            starts: scrollStarts(scroller),
             last,
             lastTop: last?.offsetTop ?? 0,
           }
         : null;
-    },
-    /** The draw `measure` read the start of is over, whether or not `drawing` followed. */
-    drawn() {
-      const scroller = box();
-      if (scroller && measured) restoreScrollTop(scroller, measured);
     },
     /** The thread draws `model`, unfolding a turn that arrives at its tail where
      *  `unfolds`: reads what changed since the reading it last drew. */

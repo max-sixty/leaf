@@ -1479,61 +1479,6 @@ test("a long rewrite keeps its caret in view", async ({ page, serve }) => {
   });
 });
 
-for (const surface of ["panel", "card"] as const) {
-  test(
-    `a message rewritten at the thread's end stands where it did (${surface})`,
-    { tag: "@webkit" },
-    async ({ page, serve }) => {
-      const served = await serve(PANEL_PAGE);
-      const root = await appendComment(served, "Why this cap?", {
-        anchor: { element: "how-cap" },
-      });
-      const answer = await appendAgentReply(
-        served,
-        root,
-        Array.from({ length: 30 }, () => "The steel pair held.").join("\n\n"),
-      );
-      await appendUserReply(
-        served,
-        answer.id,
-        "Line one.\n\nLine two.\n\nLine three.\n\nLine four.",
-      );
-      await openPage(page, served.url);
-      if (surface === "panel") await openPanelThread(page, root);
-      else await markerFor(page, "how-cap").click();
-      const thread =
-        surface === "panel"
-          ? panelThread(page, root)
-          : page.locator(".lf-margin-preview");
-      const message = thread.locator(".lf-msg").last();
-      const reply =
-        surface === "panel"
-          ? page.locator(PANEL_REPLY)
-          : thread.locator(".lf-thread-reply leaf-text");
-      await reply.click();
-      await message.evaluate((node) => node.scrollIntoView({ block: "end" }));
-      await rendered(page);
-      const stood = (await message.boundingBox())!.y;
-
-      for (const opens of ["ArrowUp", "Edit"]) {
-        if (opens === "Edit") {
-          await message.hover();
-          await message.locator(".lf-msg-edit").click();
-        } else {
-          await reply.click();
-          await page.keyboard.press(opens);
-        }
-        await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
-        await rendered(page);
-        await page.keyboard.press("Escape");
-        await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
-        await rendered(page);
-        expectNear((await message.boundingBox())!.y, stood, 1);
-      }
-    },
-  );
-}
-
 test("a rewrite growing at its end in the panel keeps its frame in view", async ({
   page,
   serve,

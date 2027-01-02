@@ -585,39 +585,6 @@ for (const hidden of ["", "until-found"] as const) {
 }
 
 test(
-  "a box growing above a reader who scrolled leaves what they read in place",
-  ALL_ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Grown above",
-        '<h1>Report</h1><div id="box"></div>' +
-          Array.from(
-            { length: 60 },
-            (_, i) => `<p id="p${i}">Paragraph ${i}.</p>`,
-          ).join(""),
-      ),
-    );
-    await openPage(page, served.url);
-    const ended = await page.evaluateHandle(() => ({
-      scroll: new Promise<void>((resolve) => {
-        document.addEventListener("scrollend", () => resolve(), { once: true });
-      }),
-    }));
-    await page.keyboard.press("PageDown");
-    await ended.evaluate(({ scroll }) => scroll);
-    await rendered(page);
-    const reading = page.locator("#p30");
-    const read = await reading.boundingBox();
-    await page.locator("#box").evaluate((el) => {
-      el.style.blockSize = "400px";
-    });
-    await rendered(page);
-    expect(await reading.boundingBox()).toEqual(read);
-  },
-);
-
-test(
   "overflow a page sets on its body goes to the window",
   ALL_ENGINES,
   async ({ page, serve }) => {

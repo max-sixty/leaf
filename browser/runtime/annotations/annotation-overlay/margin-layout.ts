@@ -1696,14 +1696,8 @@ function standLayout(
       if (scrollY < readWindow.top || scrollY > readWindow.bottom) scheduleRowLayout();
     } else if (!inChrome(source)) pageMoved = pass;
   });
-  let carried = 0;
   const stopScrollEnds = watchScrollEnds((box) => {
     if (inChrome(box)) return;
-    // WebKit hears a press on a row in a scroller inside `box` where the row stood before
-    // this scroll, until a style around the row changes (browser/browser-support.md, "A
-    // press on a box anchored in nested scrollers, in WebKit").
-    if ([...carriers.lanes.keys()].some((at) => at !== box && renderedUnder(at, box)))
-      projection.style.setProperty("--lf-carried", String((carried += 1)));
     if (box === pageScroller) {
       if (scrollX !== laidOutScrollX && carriers.hasVerticalCarriers())
         scheduleMarginLayout();

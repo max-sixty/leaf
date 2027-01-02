@@ -35,7 +35,6 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
 import { Views } from "../base/views.js";
 import { setScroll } from "../dom/arrivals.js";
-import { chosenSince, scrollChoices } from "../dom/scrolling.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
 import { under } from "../lib/composed-tree.js";
@@ -227,20 +226,8 @@ export const viewsLayer = Layer.effect(
       }
       return Effect.scoped(
         Effect.gen(function* () {
-          // WebKit lays a size container out empty before it draws what it holds, so a
-          // member that holds or is one leaves the page short for that layout, and the
-          // browser scrolls it up (browser-support.md, "A size container's first layout
-          // in WebKit"). The page goes back where it stood.
-          const scroller = scrollerFor(holder);
-          let top = 0;
-          let choices = 0;
           yield* Renderer.onFlush({
-            before: () => {
-              top = scroller.scrollTop;
-              choices = scrollChoices();
-            },
             after: () => {
-              if (!chosenSince(scroller, choices)) setScroll(scroller, { top });
               const superseded =
                 (holder.id !== "" &&
                   registry.get(lastShownAtom(holder.id)) !== memberIdOf(member)) ||
@@ -316,11 +303,8 @@ export const viewsLayer = Layer.effect(
       show: (holder, member) =>
         Effect.gen(function* () {
           const switching = plan(holder, member);
-          if (!switching.left || !member) {
-            if (switching.switched && member)
-              yield* drawing(holder, member, Promise.withResolvers<void>());
+          if (!switching.left || !member)
             return begin(holder, member, switching, false);
-          }
           const top = scrollerFor(holder).scrollTop;
           const restore = () => {
             if (

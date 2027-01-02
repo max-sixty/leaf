@@ -655,6 +655,15 @@ const make = Effect.gen(function* () {
       if (!loadDraft(draft)) sessions.restart(draft);
     }
     const subject = { anchor, revision, about: same ? same.on.about : about };
+    // Saved before the box opens, which the stroke then places.
+    if (drawing)
+      save({
+        ...subject,
+        suggest: false,
+        text: "",
+        ...(kept && { about: kept.about, suggest: kept.suggest, text: kept.text }),
+        drawing,
+      });
     const on: Passage = {
       ...subject,
       draft,
@@ -666,7 +675,7 @@ const make = Effect.gen(function* () {
     if (takes) arrive(on);
     else boxState.set({ on, arriving: same?.arriving ?? null });
     if (drawing) {
-      setDrawing(anchor, drawing);
+      recordDrawing(draft, kept?.drawing ?? null, drawing);
       if (missed)
         sessions.record(
           draft,
@@ -790,6 +799,18 @@ const make = Effect.gen(function* () {
       to ? `Drawing, ${counted(to.strokes.length, "stroke")}.` : "No drawing.",
     );
   };
+  const recordDrawing = (
+    ctx: string,
+    before: DraftDrawing | null,
+    drawing: DraftDrawing | null,
+  ) => {
+    if (!alike(before, drawing))
+      sessions.record(
+        ctx,
+        () => replayDrawing(ctx, drawing, before),
+        () => replayDrawing(ctx, before, drawing),
+      );
+  };
   /** Replace the drawing a passage's draft holds, or take it off with null, leaving the
    *  words. ⌘Z and ⌘⇧Z walk the open box's whole draft in the order it changed, whichever
    *  control changed it (records/editor-sessions.js, `record`). */
@@ -799,12 +820,7 @@ const make = Effect.gen(function* () {
     if (!draft) return;
     const { drawing: before } = draft;
     writeDrawing(ctx, draft, drawing);
-    if (isOn(ctx) && !alike(before, drawing))
-      sessions.record(
-        ctx,
-        () => replayDrawing(ctx, drawing, before),
-        () => replayDrawing(ctx, before, drawing),
-      );
+    if (isOn(ctx)) recordDrawing(ctx, before, drawing);
   };
   /** Suggest turns the draft to replacement text, starting from the passage's own words
    *  where it holds none, and back, leaving them where the user didn't change them. */

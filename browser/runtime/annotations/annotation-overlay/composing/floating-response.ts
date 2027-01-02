@@ -121,6 +121,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   let editingAttachment: { owner: Node | null; passage: boolean } | null = null;
   // The row inside its target a pointing gesture named, which the box last stood by.
   let pointedAt: Element | null = null;
+  let inkedAt: DrawingInk | null = null;
   // The attachment node at the box's last placement, whose boundary holds a carry in.
   let boxContext: Node | null = null;
   // The element whose box bounds that placement, as a workspace pane does, or the page
@@ -264,6 +265,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     carry.placed();
     editingAttachment = null;
     pointedAt = null;
+    inkedAt = null;
     boxContext = null;
     boxPlacement.forget();
   }
@@ -410,9 +412,12 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     if (!floats()) return;
     const anchor = subject();
     // A gesture pointing at another row of the open box's target stands it afresh there.
+    // So does another stroke.
     const point = get(pointed);
-    if (point !== pointedAt) {
+    const { ink } = get(inkAtom);
+    if (point !== pointedAt || ink !== inkedAt) {
       pointedAt = point;
+      inkedAt = ink;
       boxPlacement.forget();
     }
     const geometry = anchor && anchorGeometry(anchor);
@@ -432,7 +437,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       commentAttachment({
         target: owner,
         point: pointIn(get, owner),
-        ink: get(inkAtom).ink,
+        ink,
         passage: geometry && {
           ...geometry,
           whole: anchor.quote

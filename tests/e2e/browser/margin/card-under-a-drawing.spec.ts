@@ -49,11 +49,12 @@ for (const { room, height, top, soon } of [
       }, top);
       await rendered(page);
 
-      await page.mouse.move(400, top + 100);
+      // Ink as tall as the drawing, which the card stands by.
+      await page.mouse.move(400, top + 20);
       await page.keyboard.press("w");
       await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
       await page.mouse.down();
-      await page.mouse.move(520, top + 200, { steps: 8 });
+      await page.mouse.move(520, top + height - 20, { steps: 8 });
       await page.mouse.up();
       const field = page.locator(".lf-response-control");
       await expect(field).toBeVisible();

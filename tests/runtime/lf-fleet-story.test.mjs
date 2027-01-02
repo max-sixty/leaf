@@ -125,7 +125,7 @@ const defaultFleetKept = {
   finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
-  parkedOpen: false,
+  putOffOpen: false,
   sessionsOpen: false,
 };
 
@@ -141,7 +141,7 @@ const fleetProps = ({
   attrs: { id },
   readonly,
   state: {
-    park: unitMap(),
+    defer: unitMap(),
     launch: unitMap(),
     end: unitMap(),
     close: unitMap(),
@@ -638,7 +638,6 @@ test("an open menu keeps what it opened with, and what has gone since does nothi
     assert.deepEqual(presses(), [
       ["↳Which bolt?Answer", true],
       ["↳Which gate?Answer", false],
-      ["Park", false],
       ["End session", false],
     ]);
 
@@ -977,7 +976,7 @@ test("a session marked finished under the reader gains its × once they leave", 
   });
 });
 
-// ---------- 4. Fleet Scene & Story: held rail/drawer order, folded Quiet wake-up, parks, Sweep, unpaged sessions ----------
+// ---------- 4. Fleet Scene & Story: held rail/drawer order, folded Quiet wake-up, the strip, unpaged sessions ----------
 
 test("open drawer, pointer, and focus hold rows still until released, then settle and surface requests", () => {
   const cut = "a".repeat(32);
@@ -1127,57 +1126,95 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
   });
 });
 
-test("per-unit Park/Unpark handles concurrent parked entries, moves to pageAfterPark, and announces resurfacing", () => {
+test("Not now puts off what the strip names and goes on, and an answer turns it to Next", () => {
   const film = "a".repeat(32);
   const poles = "b".repeat(32);
-  const pages = fleetPages(
-    rawPage(film, "Cut the film", { questions: ["q1"] }),
-    rawPage(poles, "Mount the poles", { questions: ["q2"] }),
-  );
-  storyTest(Fleet, fleetProps(), (s) => {
-    setupFleet(s, { pages });
-    assert.equal(s.model.selectedKey, film);
-
-    // Parking shown entry records per-entry park and advances selection + focus to Mount the poles.
-    s.send({ _tag: "TogglePark", key: `session-${film}` });
-    const record = s.pending.find(({ command }) => command.name === RecordAction.key);
-    assert.ok(record);
-    assert.equal(record.command.args.verb, "park");
-    assert.equal(record.command.args.detail.entry, `session-${film}`);
-    const sigFilm = record.command.args.detail.as;
-    assert.ok(typeof sigFilm === "string" && sigFilm.length > 0);
-    s.resolve(RecordAction, Component.noop)
-      .resolve(HtmlCommand.Focus, { found: true })
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
-    assert.equal(s.model.selectedKey, poles);
-
-    // Resurfacing: when parked film's standing changes in LivePages, Fleet announces it!
-    s.props(
-      fleetProps({
-        state: {
-          park: unitMap({
-            [`session-${film}`]: {
-              entry: `session-${film}`,
-              as: sigFilm,
-            },
-          }),
-        },
-      }),
+  const asking = (films, others) =>
+    fleetPages(
+      rawPage(film, "Cut the film", { questions: films }),
+      rawPage(poles, "Mount the poles", { questions: others }),
     );
-    s.shared(
-      FleetLivePages,
-      fleetPages(
-        rawPage(film, "Cut the film", { questions: ["q1", "q-new"] }),
-        rawPage(poles, "Mount the poles", { questions: ["q2"] }),
-      ),
-    );
-    s.expectExact(
-      Announce.make({ words: "“Cut the film” changed — resurfaced", shown: true }),
-    ).resolve(Announce, Component.noop);
+  const strip = Locator.className("lf-fleet-line");
+  const on = Locator.inside(strip, Locator.className("lf-fleet-line-on"));
+  const stands = (s, name) =>
+    s
+      .expect(Locator.inside(strip, Locator.className("lf-fleet-line-text")))
+      .toHaveText(name);
+  sceneTest(Fleet, fleetProps(), (s) => {
+    setupFleetScene(s, { pages: asking(["q1", "q2"], ["q3"]) });
+    // They arrive at the first in line, at its question.
+    stands(s, "q1");
+    s.expect(on).toHaveText("Not now");
+    s.expect(Locator.inside(strip, Locator.text("3 left"))).toExist();
+
+    s.click(on);
+    const { args } = s.pending.find(
+      ({ command }) => command.name === RecordAction.key,
+    ).command;
+    assert.equal(args.verb, "defer");
+    assert.deepEqual(args.detail, {
+      question: `${film}:widget:q1`,
+      says: "q1|",
+      unread: [],
+      turn: 1,
+    });
+    s.resolve(RecordAction, Component.noop).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
+    const deferred = { defer: unitMap({ [args.detail.question]: args.detail }) };
+    s.props(fleetProps({ state: deferred }));
+    stands(s, "q2");
+    s.expect(Locator.inside(strip, Locator.text("2 left · 1 put off"))).toExist();
+
+    // Answered, the same press goes on and puts nothing off.
+    s.shared(FleetLivePages, asking(["q1"], ["q3"]));
+    s.expect(on).toHaveText("Next");
+    s.expect(Locator.inside(strip, Locator.text("Done here"))).toExist();
+    s.click(on);
+    assert.ok(!s.pending.some(({ command }) => command.name === RecordAction.key));
+    s.resolve(HtmlCommand.ScrollIntoView, { found: true });
+    stands(s, "q3");
+    s.shared(FleetLivePages, asking(["q1"], []));
+    s.expect(Locator.text("1 put off", { exact: false })).toExist();
+    s.shared(FleetLivePages, asking([], []));
+    s.expect(Locator.inside(strip, Locator.text("No questions left"))).toExist();
+    s.expect(on).toHaveCount(0);
   });
 });
 
-test("addressed arrival, Sweep stepping + Escape, and sessions without a page ask for one", () => {
+test("one put off again as it comes round is held, and Fleet takes the user to it no more until it changes", () => {
+  const film = "a".repeat(32);
+  const question = `${film}:widget:q1`;
+  const asking = (title) => {
+    const page = rawPage(film, "Cut the film", { questions: ["q1"] });
+    return fleetPages({ ...page, questions: [{ ...page.questions[0], title }] });
+  };
+  const off = (turn) =>
+    fleetProps({
+      state: {
+        defer: unitMap({
+          [question]: { question, says: "q1|", unread: [], turn },
+        }),
+      },
+    });
+  const on = Locator.className("lf-fleet-line-on");
+  sceneTest(Fleet, off(1), (s) => {
+    setupFleetScene(s, { pages: asking("q1") });
+    s.expect(on).toHaveText("Hold until it changes");
+    s.click(on);
+    const { args } = s.pending.find(
+      ({ command }) => command.name === RecordAction.key,
+    ).command;
+    assert.equal(args.detail.turn, 0);
+    s.resolve(RecordAction, Component.noop);
+    s.props(off(0));
+    s.expect(on).toHaveCount(0);
+    s.shared(FleetLivePages, asking("Reworded"));
+    s.expect(on).toHaveText("Not now");
+  });
+});
+
+test("an addressed page keeps its place over the line, and sessions without a page ask for one", () => {
   const importer = "a".repeat(32);
   const baffles = "b".repeat(32);
   const survey = "c".repeat(32);
@@ -1189,31 +1226,16 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     rawPage(survey, "Survey notes", { state: "running", detail: "counting" }),
   );
 
-  // 1. Addressed page & Sweep stepping.
+  // 1. The address opens its own page, which waits on nothing and so has no strip, and
+  //    the line starts from there.
   storyTest(Fleet, fleetProps(), (s) => {
     s.given({ ...s.model, addressed: survey.slice(0, 12) });
     setupFleet(s, { pages });
     assert.equal(s.model.selectedKey, survey);
-
-    // ToggleSweep opens most urgent stop first (terminal wait on Fit the baffles).
-    s.send({ _tag: "ToggleSweep" }).resolve(HtmlCommand.ScrollIntoView, {
-      found: true,
-    });
-    assert.equal(s.model.sweep?.stops.length, 3);
-    assert.equal(s.model.sweep?.index, 0);
+    assert.equal(s.model.at, null);
+    s.send({ _tag: "GoOn" }).resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, baffles);
-
-    // StepSweep(+1) advances to Cut the importer over · q1 with target="q1".
-    s.send({ _tag: "StepSweep", delta: 1 }).resolve(HtmlCommand.ScrollIntoView, {
-      found: true,
-    });
-    assert.equal(s.model.sweep?.index, 1);
-    assert.equal(s.model.selectedKey, importer);
-    assert.equal(s.model.target, "q1");
-
-    // DismissOverlayOrSearch ends Sweep cleanly.
-    s.send({ _tag: "DismissOverlayOrSearch" }).expectNone();
-    assert.equal(s.model.sweep, null);
+    assert.equal(s.model.at, `session-${baffles}:awaiting_user`);
   });
 
   // A session without a page stands where its page's row would, by what it is doing.
@@ -1360,7 +1382,7 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
 
 // ---------- 5. Fleet + Summary: goals, held questions, inline choice answering, narrow switch ----------
 
-test("Fleet groups by goals, holds summary questions under pointer until the reader looks away, and switches to Attention", () => {
+test("Fleet groups by goals when asked, and holds summary questions under pointer until the reader looks away", () => {
   const POLES = "a".repeat(32);
   const CENSUS = "b".repeat(32);
   const SQUIRRELS = {
@@ -1405,10 +1427,10 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     rawPage(CENSUS, "Winter visitors", { state: "running", detail: "counting" }),
   );
 
-  // 1. Sidebar groups by goals, which hold their order under the pointer as a question
-  //    comes, and switching to Attention persists via Kept.
+  // 1. Sidebar groups by need until the user picks the goals, which hold their order under
+  //    the pointer as a question comes.
   sceneTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleetScene(s, { pages: pages0 });
+    setupFleetScene(s, { pages: pages0, kept: { railGroup: "goal" } });
     const labels = () =>
       s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n));
     const rail = Locator.className("lf-fleet-rail");
@@ -1422,7 +1444,7 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     assert.deepEqual(labels(), [SURVEY.title, SQUIRRELS.title]);
   });
   sceneTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleetScene(s, { pages: pages1, kept: { railGroup: "attention" } });
+    setupFleetScene(s, { pages: pages1 });
     assert.deepEqual(
       s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n)),
       ["Needs attention"],
@@ -1430,9 +1452,9 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
   });
   storyTest(Fleet, fleetProps({ order }), (s) => {
     setupFleet(s, { pages: pages1 });
-    s.send({ _tag: "SetGroup", group: "attention" })
-      .expectExact(keepCmd({ railGroup: "attention" }))
-      .resolve(keepCmd({ railGroup: "attention" }), Component.noop);
+    s.send({ _tag: "SetGroup", group: "goal" })
+      .expectExact(keepCmd({ railGroup: "goal" }))
+      .resolve(keepCmd({ railGroup: "goal" }), Component.noop);
   });
 
   // 2. While pointer is in Summary, or crosses to it from the sidebar with the change
@@ -1666,6 +1688,51 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
       _tag: "Shows",
       shows: "chat",
     });
+  });
+});
+
+test("a question asked as the user reads brings no strip over the page, and one they pick or go on to does", () => {
+  const film = "a".repeat(32);
+  const asking = (...questions) =>
+    fleetPages(rawPage(film, "Cut the film", { questions }));
+  storyTest(Fleet, fleetProps(), (s) => {
+    setupFleet(s, { pages: asking() });
+    assert.equal(s.model.at, null);
+    s.shared(FleetLivePages, asking("q1", "q2"));
+    assert.equal(s.model.at, null);
+    s.send({ _tag: "GoOn" }).resolve(HtmlCommand.ScrollIntoView, { found: true });
+    assert.equal(s.model.at, `${film}:widget:q1`);
+    s.send({ _tag: "SelectPage", pageKey: film, target: "q2", thread: null }).resolve(
+      HtmlCommand.ScrollIntoView,
+      { found: true },
+    );
+    assert.equal(s.model.at, `${film}:widget:q2`);
+  });
+});
+
+test("a row in Not now whose question changes stays there until the user leaves the sidebar", () => {
+  const film = "a".repeat(32);
+  const question = `${film}:widget:q1`;
+  const state = {
+    defer: unitMap({
+      [question]: { question, says: "q1|", unread: [], turn: 1 },
+    }),
+  };
+  const page = rawPage(film, "Cut the film", { questions: ["q1"] });
+  const reworded = (title) =>
+    fleetPages({
+      ...page,
+      questions: page.questions.map((one) => ({ ...one, title })),
+    });
+  storyTest(Fleet, fleetProps({ state }), (s) => {
+    setupFleet(s, { pages: fleetPages(page) });
+    s.send({ _tag: "Pointed", at: "rail" });
+    assert.deepEqual(s.model.held.putOff, [`session-${film}`]);
+    s.shared(FleetLivePages, reworded("Once"));
+    assert.equal(s.model.railOrder[s.model.held.putOff[0]], undefined);
+    s.send({ _tag: "Pointed", at: null });
+    s.shared(FleetLivePages, reworded("Twice"));
+    assert.equal(Object.keys(s.model.railOrder).length, 1);
   });
 });
 
@@ -2083,7 +2150,7 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
 
 // ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------
 
-test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition invariants", () => {
+test("Story.explore: what the strip stands on, focusSeq monotonicity, and transition invariants", () => {
   const p1 = "a".repeat(32);
   const p2 = "b".repeat(32);
   const pages = fleetPages(
@@ -2111,12 +2178,10 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       { _tag: "ToggledFind" },
       { _tag: "FocusSearch" },
       { _tag: "ToggleRailOverlay", open: null },
-      { _tag: "ToggleSection", section: "parked" },
+      { _tag: "ToggleSection", section: "putOff" },
       { _tag: "PopoverToggled", key: p1, open: true },
       { _tag: "PopoverToggled", key: p1, open: false },
-      { _tag: "TogglePark", key: `session-${p1}` },
-      { _tag: "ToggleSweep" },
-      { _tag: "StepSweep", delta: 1 },
+      { _tag: "GoOn" },
       { _tag: "Pointed", at: "rail" },
       { _tag: "Pointed", at: null },
       { _tag: "OpenComposer" },
@@ -2144,13 +2209,11 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       assert.ok(after.focusSeq >= before.focusSeq, "focusSeq must not decrease");
     },
     invariant: ({ model }) => {
-      if (model.sweep !== null) {
-        assert.ok(model.sweep.stops.length > 0);
+      if (model.at !== null)
         assert.ok(
-          model.sweep.index >= 0 && model.sweep.index < model.sweep.stops.length,
-          "sweep index stays within stops bounds",
+          model.at.includes(model.selectedKey),
+          "the strip is of the shown page",
         );
-      }
     },
     depth: 3,
     states: 15_000,

@@ -1,5 +1,5 @@
-/* Pure data normalization, standing classification, rail ordering, park signatures,
- * Sweep's stops, and deep-link and address helpers for `<lf-fleet>`.
+/* Pure data normalization, standing classification, rail ordering, the line of what
+ * waits on the user, and deep-link and address helpers for `<lf-fleet>`.
  *
  * Kept free of DOM globals so runtime tests can exercise every rule directly.
  *
@@ -7,7 +7,7 @@
  * sessions?", 22 Dec 2026): each session holding pages Fleet lists is one entry, its
  * pages beneath it in Fleet's own order of urgency, and a page no session holds is an
  * entry of its own, since it has no session to sit under (`railEntries`). An entry
- * parks, ranks and ends as one.
+ * ranks and ends as one.
  *
  * Each fact shows on the row of what it is true of. A session works, or stops at a
  * dialog in its own window, and no harness says which page that is for
@@ -49,7 +49,7 @@
  *
  * The agent also names the goals the user is working towards and files each session under
  * one (the maintainer's pick, 29 Dec 2026, on the drawings of Fleet's Summary). Once it
- * has, the rail groups by goal until the user picks another grouping. The goals stand in
+ * has, the user can group the rail by goal. The goals stand in
  * one order here and in Summary, held with the rows: those whose sessions ask the user
  * something first (`goalsByNeed`). Each goal's sessions stand as they would in Attention,
  * and the folded bands stay as they are, below every goal.
@@ -86,6 +86,15 @@
  * questions and unread threads included, since nobody is there to act on an answer
  * (`offered`; maintainer choice, 23 Dec 2026).
  *
+ * What waits on the user stands in one line (`waitingLine`), which the strip over a page
+ * walks (`lf-fleet.ts`): each question and each stop in an agent's window, by the agent's
+ * rank of the sessions, as the rail shows them in Attention. Not now puts one off: it goes
+ * to the end, after those put off before it, so each comes back once nothing else waits.
+ * It takes its own place again as soon as its words or choices change or its session
+ * says something the user hasn't read (`stillOff`). No clock brings one back, since no
+ * hour Leaf could pick is when the user will be ready. An entry with nothing else to
+ * ask folds under Not now meanwhile (`isPutOff`).
+ *
  * A page's row ends in the Questions count and unread dot of the page's own icon
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
@@ -109,7 +118,6 @@
  * session's row says it after the title, on its one line). A request
  * that failed or waits on the user leads Needs attention with a row of its own
  * (`leads`), moving by the same rule as a page's row. */
-import type { ParkedMap } from "/runtime/lib/parked.js";
 import { counted } from "/runtime/lib/text-format.js";
 import {
   buildPageTargetUrl,
@@ -122,6 +130,7 @@ import type {
   DataFleetAnswers,
   DataFleetOrder,
   DataFleetSessions,
+  LfFleet,
 } from "../registry.js";
 import type { FleetState } from "./lf-fleet.js";
 import {
@@ -134,7 +143,6 @@ import {
   stillSaid,
   type Waiting,
   waitingChanged,
-  waitingOn,
 } from "./listing.js";
 
 type ServedLivePage = NonNullable<Atom.Type<typeof LivePages.atom>>[number];
@@ -182,8 +190,6 @@ export type FleetPage = ServedLivePage &
     // Null where the agent has nothing of the page in hand and nothing stalled there.
     standing: WorkStatus | null;
     rank: number;
-    waiting: Waiting;
-    parkSignature: string;
   }>;
 
 /** One entry of the rail: a session with the pages Fleet lists of it, most urgent
@@ -203,7 +209,6 @@ export type RailEntry = Readonly<{
   standing: WorkStatus;
   band: RailBand;
   waiting: Waiting;
-  parkSignature: string;
 }>;
 
 type RailSlot = Readonly<{
@@ -240,7 +245,7 @@ export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = 
   antigravity: "Antigravity",
 };
 
-type CollapsibleBand = "finished" | "quiet" | "stranded" | "parked" | "sessions";
+type CollapsibleBand = "finished" | "quiet" | "stranded" | "putOff" | "sessions";
 
 export type RailSection = Readonly<{
   id: string;
@@ -253,7 +258,6 @@ export type RailSection = Readonly<{
   /** What a band that folds is remembered by, and how many it holds. */
   fold: Readonly<{ toggle: CollapsibleBand; count: number }> | null;
   open: boolean;
-  showInlineUnpark: boolean;
 }>;
 
 /** What the user asked of Fleet, as its row says it: the `line` once it is answered (null
@@ -303,16 +307,29 @@ export type RowSubtitle = Readonly<{
   dated: boolean;
 }>;
 
-/** One stop of a Sweep: an open question on the user, or a question waiting in an
- *  agent's window, which opens its page at its target. */
-export type SweepStop = Readonly<{
+/** What waits on the user: an open question, or one in an agent's window, which opens its
+ *  page at its target. */
+export type Waits = Readonly<{
+  key: string;
   pageKey: string;
   pageTitle: string;
   item: string | null;
   label: string;
   target: string | null;
   thread: string | null;
+  offer: ServedLivePage["questions"][number]["offer"];
+  /** What the user puts off: its words and choices as they stand, and what they haven't
+   *  read in its session (`stillOff`). */
+  says: string;
+  unread: readonly string[];
 }>;
+
+/** What the user put off, by `Waits.key`, each as it stood then. The latest has the
+ *  highest `turn`. One put off again as it came round has 0, and waits out of line until
+ *  it changes. */
+export type PutOff = Readonly<
+  Record<string, Omit<LfFleet["defer"]["detail"], "question">>
+>;
 
 const UNATTACHED_REPO = "No repository";
 
@@ -361,11 +378,6 @@ function repoLocation(cwd: string | null): string | null {
   if (!cwd) return null;
   const { repo, worktree } = parseRepoWorktree(cwd);
   return worktree ? `${repo} · ${worktree}` : repo;
-}
-
-function pageParkSignature(page: ServedLivePage, waiting: Waiting): string {
-  const act = page.activity;
-  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.questions.join(",")}|${waiting.unread.join(",")}`;
 }
 
 const leafSaid = (
@@ -563,7 +575,6 @@ export function normalizePages(
     .map(offered)
     .map((raw): FleetPage => {
       const { repo, worktree } = parseRepoWorktree(raw.session_cwd);
-      const waiting = waitingOn(raw);
       return {
         ...raw,
         title: raw.title || "Untitled page",
@@ -572,8 +583,6 @@ export function normalizePages(
         worktree,
         standing: pageWorkStatus(raw),
         rank: urgencyRank(raw),
-        waiting,
-        parkSignature: pageParkSignature(raw, waiting),
       };
     })
     .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : compareTitleThenKey(a, b)));
@@ -622,10 +631,6 @@ export function railEntries(
             ? "working"
             : band,
       waiting: sessionWaiting(group),
-      parkSignature: [
-        `${standing.mark}|${standing.ts ?? ""}`,
-        ...group.map((page) => `${page.page_key}=${page.parkSignature}`).sort(),
-      ].join(";"),
     };
   });
 }
@@ -673,7 +678,6 @@ export const unpagedEntries = (
         standing,
         band,
         waiting: NOTHING_WAITING,
-        parkSignature: "",
       },
     ];
   });
@@ -690,7 +694,6 @@ export const isGone = ({ standing }: Pick<RailEntry, "standing">) => standing ==
 export function asSeen(
   seen: readonly RailEntry[],
   now: readonly RailEntry[],
-  parked: ParkedMap,
 ): readonly RailEntry[] {
   const listed = new Map(now.map((entry) => [entry.key, entry]));
   const known = new Set(seen.flatMap(({ key, pages }) => [key, ...pageKeys(pages)]));
@@ -707,8 +710,6 @@ export function asSeen(
         ),
         unpaged: was.unpaged,
         waiting: was.waiting,
-        // One that stirs while parked stays so until they leave.
-        ...(isParked(was, parked) && { parkSignature: was.parkSignature }),
       };
     }),
     ...now
@@ -724,20 +725,27 @@ export function asSeen(
 
 const pageKeys = (pages: readonly FleetPage[]) => pages.map((page) => page.page_key);
 
-export function isParked(entry: RailEntry, parked: ParkedMap): boolean {
-  return parked[entry.key] === entry.parkSignature;
-}
+/** What `state` records as put off, whether or not it still is. */
+export const readPutOff = (state: FleetState | undefined): PutOff =>
+  Object.fromEntries(
+    Object.entries(state?.defer?.units ?? {}).map(([key, { detail }]) => [key, detail]),
+  );
 
-/** The keys of the pages of parked entries, which a Sweep and the Questions total pass
- *  over. */
-export function parkedPages(
-  entries: readonly RailEntry[],
-  parked: ParkedMap,
-): ReadonlySet<string> {
-  return new Set(
-    entries
-      .filter((entry) => isParked(entry, parked))
-      .flatMap((entry) => entry.pages.map((page) => page.page_key)),
+/** Whether what waits is as it stood when the user put it off. A message they
+ *  haven't read brings it back, and once read, without an answer, it is put off as before. */
+export const stillOff = ({ key, says, unread }: Waits, off: PutOff): boolean => {
+  const then = off[key];
+  return then?.says === says && unread.every((id) => then.unread.includes(id));
+};
+
+/** Whether everything an entry asks of the user is put off. One whose agent has stalled
+ *  needs them for that too. */
+export function isPutOff(entry: RailEntry, off: PutOff): boolean {
+  const asked = waitsIn(entry);
+  return (
+    entry.standing.mark !== "stalled" &&
+    asked.length > 0 &&
+    asked.every((one) => stillOff(one, off))
   );
 }
 
@@ -785,12 +793,12 @@ function filterRequests(
   );
 }
 
-/** Each unparked entry's slot: a new entry joins the end of its group, and an existing
+/** The slot of each entry but those put off: a new entry joins the end of its group, and an existing
  *  entry whose band changed moves to the end of its new one unless `held`, when it keeps
  *  its slot until a later sync. */
 export function syncRailOrder(
   entries: readonly RailEntry[],
-  parked: ParkedMap,
+  putOff: ReadonlySet<string>,
   current: RailOrder,
   seq: number,
   held = false,
@@ -798,7 +806,7 @@ export function syncRailOrder(
   const next: Record<string, RailSlot> = {};
   let nextSeq = seq;
   for (const entry of entries) {
-    if (isParked(entry, parked)) continue;
+    if (putOff.has(entry.key)) continue;
     const slot = current[entry.key];
     if (!slot || (slot.band !== entry.band && !held)) {
       nextSeq += 1;
@@ -862,12 +870,12 @@ const goalOf = ({ key }: RailEntry, goals: readonly Goal[], order: AgentOrder) =
  *  sessions asking, and then the rest as the agent gave them. */
 export const goalsByNeed = (
   entries: readonly RailEntry[],
-  parked: ParkedMap,
+  off: PutOff,
   goals: readonly Goal[],
   order: AgentOrder,
 ): readonly Goal[] => {
   const asking = entries
-    .filter((entry) => sweepStops([entry], parked).length > 0)
+    .filter((entry) => asksNow(entry, off).length > 0)
     .toSorted(byRank(order));
   return [
     ...new Set([
@@ -896,7 +904,8 @@ export function buildRailSections(
   options: {
     readonly group: RailGroup;
     readonly search: string;
-    readonly parked: ParkedMap;
+    /** The keys of the entries that stand in Not now. */
+    readonly putOff: ReadonlySet<string>;
     readonly railOrder: RailOrder;
     readonly agentOrder: AgentOrder;
     readonly goals: readonly Goal[];
@@ -904,7 +913,7 @@ export function buildRailSections(
     readonly finishedOpen: boolean;
     readonly quietOpen: boolean;
     readonly strandedOpen: boolean;
-    readonly parkedOpen: boolean;
+    readonly putOffOpen: boolean;
     readonly sessionsOpen: boolean;
   },
 ): readonly RailSection[] {
@@ -913,8 +922,8 @@ export function buildRailSections(
     requestJoins,
   );
   const searching = options.search.trim().length > 0;
-  const parkedList = filtered.filter((entry) => isParked(entry, options.parked));
-  const unparked = filtered.filter((entry) => !isParked(entry, options.parked));
+  const putOff = filtered.filter((entry) => options.putOff.has(entry.key));
+  const standing = filtered.filter((entry) => !options.putOff.has(entry.key));
   const leads = (request: FleetRequest) =>
     options.group === "attention" && request.leads;
   const urgent = requests.filter(leads);
@@ -935,7 +944,7 @@ export function buildRailSections(
     sessions: [],
     since: [],
   };
-  for (const entry of unparked) buckets[slot(entry).band].push(entry);
+  for (const entry of standing) buckets[slot(entry).band].push(entry);
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
     if (!holds.requests?.length && !holds.entries?.length) return;
@@ -947,7 +956,6 @@ export function buildRailSections(
       drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
       fold: null,
       open: true,
-      showInlineUnpark: false,
       ...holds,
     });
   };
@@ -973,7 +981,7 @@ export function buildRailSections(
   });
   if (options.group === "repo") {
     const byRepo = new Map<string, RailEntry[]>();
-    for (const entry of unparked) {
+    for (const entry of standing) {
       if (["new", "sessions", "since"].includes(slot(entry).band)) continue;
       const repo =
         entry.pages[0]?.repo || parseRepoWorktree(entry.unpaged?.cwd ?? null).repo;
@@ -1027,16 +1035,15 @@ export function buildRailSections(
         searching ||
           options.quietOpen ||
           buckets.quiet.length + buckets.sessions.length + buckets.since.length ===
-            unparked.length,
+            standing.length,
       ),
     );
   }
 
-  add("parked", "Parked", {
-    entries: parkedList.sort(compareEntries),
-    fold: { toggle: "parked", count: parkedList.length },
-    open: searching || options.parkedOpen,
-    showInlineUnpark: true,
+  add("put_off", "Not now", {
+    entries: putOff.sort(byRank(options.agentOrder)),
+    fold: { toggle: "putOff", count: putOff.length },
+    open: searching || options.putOffOpen,
   });
   // The sessions Fleet ended stand there too, the last first, once their rows have gone.
   const shown = new Set(entries.map(({ key }) => key));
@@ -1262,15 +1269,10 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
   return waiting.find((item) => item.title)?.title ?? null;
 }
 
-/** A question as the summary shows it (`summary.ts`): where a Sweep would stop for it,
- *  and the choices that answer it there. */
-export type SummaryQuestion = SweepStop &
-  Readonly<{
-    key: string;
-    offer: ServedLivePage["questions"][number]["offer"];
-    /** Whether it has left the list since the reader came among the questions. */
-    left: boolean;
-  }>;
+/** A question as the summary shows it (`summary.ts`), with whether it has left the list
+ *  since the reader came among the questions. */
+export type SummaryQuestion = Omit<Waits, "says" | "unread"> &
+  Readonly<{ left: boolean }>;
 
 export type SummaryGoal = Readonly<{
   id: string;
@@ -1283,7 +1285,7 @@ export type SummaryGoal = Readonly<{
  *  sessions. */
 export const summaryGoals = (
   entries: readonly RailEntry[],
-  parked: ParkedMap,
+  off: PutOff,
   goals: readonly Goal[],
   order: AgentOrder,
 ): readonly SummaryGoal[] =>
@@ -1291,17 +1293,10 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap((entry) =>
-        sweepStops([entry], parked).map((stop) => {
-          const listed = entry.pages
-            .find(({ page_key }) => page_key === stop.pageKey)
-            ?.questions.find(({ id }) => id === stop.item);
-          return {
-            ...stop,
-            key: `${stop.pageKey}:${stop.item ?? "awaiting_user"}`,
-            offer: listed?.offer ?? null,
-            left: false,
-          };
-        }),
+        asksNow(entry, off).map(({ says: _says, unread: _unread, ...one }) => ({
+          ...one,
+          left: false,
+        })),
       ),
     }))
     .filter(({ id, questions }) => id !== NO_GOAL.id || questions.length > 0);
@@ -1423,89 +1418,87 @@ export function rowTooltipDetail(page: FleetPage, entry: RailEntry | null): stri
   return meta.join(" · ");
 }
 
-/** A Sweep's stops, in the rail's order of urgency: for each entry but those `parked`,
- *  the question in its agent's window, at its first page, then its pages' open
- *  questions. The top bar a hidden rail leaves counts them. */
-export function sweepStops(
+/** What waits on the user in an entry: the question in its agent's window, at its first
+ *  page, then its pages' open questions. */
+function waitsIn(entry: RailEntry): readonly Waits[] {
+  const { standing, pages, title, waiting } = entry;
+  const { unread } = waiting;
+  return [
+    ...(pages[0] && standing.mark === "awaiting_user"
+      ? [
+          {
+            key: `${entry.key}:awaiting_user`,
+            pageKey: pages[0].page_key,
+            pageTitle: title,
+            item: null,
+            label: standing.text,
+            target: null,
+            thread: null,
+            offer: null,
+            says: standing.ts ?? "",
+            unread,
+          },
+        ]
+      : []),
+    ...pages.flatMap((page) =>
+      page.questions.map(({ id, title, target, thread, offer }) => ({
+        key: `${page.page_key}:${id}`,
+        pageKey: page.page_key,
+        pageTitle: page.title,
+        item: id,
+        label: title || "Untitled question",
+        target,
+        thread,
+        offer,
+        says: `${title ?? ""}|${offer?.reading ?? ""}`,
+        unread,
+      })),
+    ),
+  ];
+}
+
+/** What waits on the user in an entry that they haven't put off. */
+const asksNow = (entry: RailEntry, off: PutOff) =>
+  waitsIn(entry).filter((one) => !stillOff(one, off));
+
+/** Everything that waits on the user, in the order the strip takes them: `now` by the
+ *  agent's rank of the sessions, and then those put off, the longest ago first. `elsewhere`
+ *  is how many more entries need the user with nothing the strip can take them to: one that
+ *  has stopped, or that holds no page and waits in its agent's window. */
+export function waitingLine(
   entries: readonly RailEntry[],
-  parked: ParkedMap,
-): readonly SweepStop[] {
-  const stops: SweepStop[] = [];
-  for (const entry of entries) {
-    if (isParked(entry, parked)) continue;
-    if (entry.pages[0] && entry.standing.mark === "awaiting_user") {
-      stops.push({
-        pageKey: entry.pages[0].page_key,
-        pageTitle: entry.title,
-        item: null,
-        label: entry.standing.text,
-        target: null,
-        thread: null,
-      });
-    }
-    for (const page of entry.pages)
-      for (const item of page.questions) {
-        stops.push({
-          pageKey: page.page_key,
-          pageTitle: page.title,
-          item: item.id,
-          label: item.title || "Untitled question",
-          target: item.target,
-          thread: item.thread,
-        });
-      }
-  }
-  return stops;
+  off: PutOff,
+  order: AgentOrder,
+): Readonly<{ now: readonly Waits[]; later: readonly Waits[]; elsewhere: number }> {
+  const all = entries.toSorted(byRank(order)).flatMap(waitsIn);
+  return {
+    now: all.filter((one) => !stillOff(one, off)),
+    later: all
+      .filter((one) => stillOff(one, off))
+      .sort((a, b) => off[a.key]!.turn - off[b.key]!.turn),
+    elsewhere: entries.filter(
+      (entry) => entry.band === "needs_attention" && waitsIn(entry).length === 0,
+    ).length,
+  };
 }
 
-/** Whether a Sweep's stop has left the queue since the Sweep began: its question left
- *  the page's Questions, or its agent's window stopped waiting. The listing doesn't say
- *  why, and a question also leaves when a task gates it or its agent withdraws it, so
- *  this isn't an answer. */
-export function sweepStopLeft(stop: SweepStop, entry: RailEntry | undefined): boolean {
-  const page = entry?.pages.find(({ page_key }) => page_key === stop.pageKey);
-  if (!page) return false;
-  if (stop.item === null) return entry?.standing.mark !== "awaiting_user";
-  return !page.questions.some((item) => item.id === stop.item);
-}
+/** The first in line on the page `pageKey`, which the user comes to as they open it. */
+export const waitsOn = (
+  { now, later }: ReturnType<typeof waitingLine>,
+  pageKey: string | null,
+): Waits | null => [...now, ...later].find((one) => one.pageKey === pageKey) ?? null;
 
-/** The Sweep's next stop from `from` in `direction`, wrapping, passing over the stops
- *  of pages parked since it began (`parkedPages`), or null where every stop's page is
- *  parked. */
-export function nextSweepStop(
-  stops: readonly SweepStop[],
-  from: number,
-  direction: 1 | -1,
-  parked: ReadonlySet<string>,
-): number | null {
-  const count = stops.length;
-  for (let step = 1; step <= count; step += 1) {
-    const at = (((from + direction * step) % count) + count) % count;
-    const stop = stops[at];
-    if (stop && !parked.has(stop.pageKey)) return at;
-  }
-  return null;
-}
-
-/** The page shown once the user parks the entry `key`: the first page of the next entry
- *  after it in order of urgency but those `parked`, wrapping, preferring one that needs
- *  attention, then one with messages to read, then one at work. */
-export function pageAfterPark(
-  entries: readonly RailEntry[],
-  parked: ParkedMap,
-  key: string,
-): FleetPage | null {
-  const at = entries.findIndex((entry) => entry.key === key);
-  const candidates = [...entries.slice(at + 1), ...entries.slice(0, at)].filter(
-    (entry) => !isParked(entry, parked),
-  );
-  const next =
-    candidates.find(({ band }) => band === "needs_attention") ??
-    candidates.find(({ band }) => band === "unread") ??
-    candidates.find(({ band }) => band === "working") ??
-    candidates[0];
-  return next?.pages[0] ?? null;
-}
+/** What comes after the page `pageKey` in line: the rest of what waits on that page, and
+ *  then the first of the others. */
+export const nextInLine = (
+  { now, later }: ReturnType<typeof waitingLine>,
+  pageKey: string | null,
+  off: PutOff,
+): Waits | null =>
+  now.find((one) => one.pageKey === pageKey) ??
+  now[0] ??
+  later.find(({ key }) => off[key]!.turn > 0) ??
+  null;
 
 /** The address names the shown page by the start of its key (`?page=`), so a reload,
  *  a bookmark or a copied address comes back to Fleet showing that page. A page can

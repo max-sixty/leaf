@@ -1038,7 +1038,7 @@ const question = (id: string, asks: string) =>
     .join("") +
   "</lf-options></lf-group>";
 
-test("a Sweep puts the user on each question it names, and keeps the loaded pages", async ({
+test("Fleet arrives at the first question in line, and the strip goes to the next, keeping the loaded pages", async ({
   page,
   serve,
 }) => {
@@ -1060,39 +1060,26 @@ test("a Sweep puts the user on each question it names, and keeps the loaded page
       thread: null,
     },
   ];
-  const [first, second, third] = sessionPages({
-    "Cut the film": {},
-    "Mount the poles": {},
-    "Sweep the floor": {},
-  });
-  await listPages(page, [
-    { ...first, url: film.baseUrl, questions: asking("cut") },
-    { ...second, url: poles.baseUrl, questions: asking("pole") },
-    third,
-  ]);
+  const [first, second] = sessionPages({ "Cut the film": {}, "Mount the poles": {} });
+  const cut = { ...first, url: film.baseUrl, questions: asking("cut") };
+  const mount = { ...second, url: poles.baseUrl, questions: asking("pole") };
+  const pages = [cut, mount];
+  await listPages(page, pages);
   await openPage(page, served.url);
   const active = page.locator("lf-fleet iframe:not([inert])");
   const framed = active.contentFrame();
-  await expect(framed.locator("#cut-1")).toBeVisible();
+  const strip = page.getByRole("region", { name: "Waiting on you" });
+  await expect(strip).toContainText("2 left");
+  await expect(framed.locator("#cut-ask")).toBeInViewport();
   const loaded = await active.elementHandle();
 
-  // From another page's row, the Sweep goes into the page it names, still loaded...
-  await page.keyboard.press("k");
-  await expect(shownRow(page)).toContainText("Summary");
-  await expect(shownRow(page).locator(".lf-fleet-summary-count")).toHaveText("2");
-  await page.keyboard.press("k");
-  await expect(shownRow(page).last()).toContainText("Sweep the floor");
-  await page.keyboard.press("s");
-  const strip = page.getByRole("region", { name: "Sweep" });
-  await expect(strip).toContainText("Cut the film · cut");
-  await expect(framed.locator("#cut-ask")).toBeFocused();
-  expect(await loaded?.evaluate((frame) => frame.isConnected)).toBe(true);
-  await page.keyboard.press("1");
-  await expect(framed.locator('#cut-1 [aria-checked="true"]')).toBeVisible();
-
-  // ...and into one it has yet to load, opening the fold its question stands in.
-  await strip.getByRole("button", { name: "Next question" }).click();
+  // Not now leaves the question for the end, and goes into a page Fleet has yet to load,
+  // opening the fold its question stands in.
+  const notNow = strip.getByRole("button", { name: "Not now" });
+  const stood = (await notNow.boundingBox())!;
+  await notNow.click();
   await expect(framed.locator("#pole-ask")).toBeFocused();
+  await expect(strip).toContainText("1 left · 1 put off");
 
   // The page's later news leaves the fold as the user puts it.
   const fold = framed.locator("#more");
@@ -1101,9 +1088,23 @@ test("a Sweep puts the user on each question it names, and keeps the loaded page
   await framed.locator("#ladder-1").click();
   await expect(framed.locator('#ladder-1 [aria-checked="true"]')).toBeVisible();
   await expect(fold).not.toHaveAttribute("open");
+
+  // Once it is answered, one press in the same place goes back to the first, still loaded.
+  pages[1] = { ...mount, questions: [] };
+  const next = strip.getByRole("button", { name: "What you put off" });
+  await expect(next).toBeVisible();
+  expect(await next.boundingBox()).toMatchObject({ x: stood.x, y: stood.y });
+  await expect(strip).toContainText("1 put off");
+  await next.click();
+  await expect(framed.locator("#cut-ask")).toBeFocused();
+  expect(await loaded?.evaluate((frame) => frame.isConnected)).toBe(true);
+  await expect(strip).toContainText("Put off");
+
+  pages[0] = { ...cut, questions: [] };
+  await expect(strip).toContainText("No questions left");
 });
 
-test("a Sweep started from a row puts the user on a loaded page's thread", async ({
+test("Fleet arrives with the first question's thread open, and going on from another page returns to it", async ({
   page,
   serve,
 }) => {
@@ -1133,11 +1134,13 @@ test("a Sweep started from a row puts the user on a loaded page's thread", async
   ]);
   await openPage(page, served.url);
   const framed = page.locator("lf-fleet iframe:not([inert])").contentFrame();
-  await expect(framed.locator("#floor")).toBeVisible();
+  const thread = framed.locator(".lf-page-thread");
+  await expect(thread).toBeVisible();
   await page.keyboard.press("j");
   await expect(shownRow(page).last()).toContainText("Cut the film");
   await page.keyboard.press("s");
-  await expect(framed.locator(".lf-page-thread")).toBeFocused();
+  await expect(thread).toBeVisible();
+  await expect(page.locator("lf-fleet iframe:not([inert])")).toBeFocused();
 });
 
 test(
@@ -2130,8 +2133,9 @@ test.describe("the summary", () => {
       await expect(view).toHaveAttribute("data-lf-shows", "goals");
       await page.keyboard.press("t");
       await expect(inThread).toHaveCount(1);
+      // The agent ranks Winter visitors first.
       await page.keyboard.press("s");
-      await pageAlone(POLES);
+      await pageAlone(CENSUS);
     },
   );
 

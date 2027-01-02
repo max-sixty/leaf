@@ -2414,13 +2414,13 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
           [["e1", "e2"], [], ["e4"], [], ["e4"]],
         );
 
-        // 2. A Fleet request leaves parked words to tell.
-        const parked = { entry: "start", as: "Water the beans" };
+        // 2. A Fleet request leaves a question put off to tell.
+        const off = { question: "start", says: "Water the beans", unread: [], turn: 1 };
         assert.deepStrictEqual(
           quietAfter(
             '<lf-fleet id="fleet" source="order" answers="answers" sessions="live"></lf-fleet>',
             [
-              { kind: "action", widget: "fleet", verb: "park", detail: parked },
+              { kind: "action", widget: "fleet", verb: "defer", detail: off },
               {
                 kind: "action",
                 widget: "fleet",
@@ -2435,7 +2435,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
             ],
             fullReg,
           ),
-          [["e1", parked]],
+          [["e1", off]],
         );
 
         // 3. A revision restating one option leaves the other of an unsent pick.

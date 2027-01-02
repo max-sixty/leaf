@@ -353,6 +353,18 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, await rankedRows(page));
 }
 
+/** The strip over a page whose question waits, with one put off before it. */
+export async function fleetLine(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  const strip = page.getByRole("region", { name: "Waiting on you" });
+  await strip.getByRole("button", { name: "Not now" }).press("s");
+  await ctx.expect(strip).toContainText("1 put off");
+  await settle(page);
+}
+
 /** The sidebar with the choices behind its ⋯ open. */
 export async function fleetSidebarOptions(
   page: Playwright.Page,

@@ -12,7 +12,7 @@ import {
 const LOG = [
   { id: "a1", kind: "action", verb: "launch", detail: { request: "r1" } },
   { id: "a2", kind: "action", verb: "close", detail: { request: "r2" } },
-  { id: "a4", kind: "action", verb: "park", detail: { entry: "s1", as: null } },
+  { id: "a4", kind: "action", verb: "defer", detail: { question: "s1" } },
   { id: "a5", kind: "comment", text: "Looks good" },
 ];
 

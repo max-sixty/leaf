@@ -19,7 +19,7 @@ import { Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { walkSource } from "/runtime/readings/authored-tree.js";
+import { hiddenIconLayer, walkSource } from "/runtime/readings/authored-tree.js";
 import { RecordAction } from "/runtime/leaf.js";
 import { CommandDispatch } from "/runtime/records/app-services.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -1315,7 +1315,7 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
     return event;
   };
 
-  const layer = Layer.succeed(
+  const dispatch = Layer.succeed(
     CommandDispatch,
     /** @type {any} */ ({
       recordWidgetAction: (identity, action) => {
@@ -1324,6 +1324,7 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
       },
     }),
   );
+  const layer = Layer.merge(dispatch, hiddenIconLayer);
 
   let container = document.createElement("div");
   document.body.append(container);

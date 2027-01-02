@@ -1299,10 +1299,26 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
+        // A setting that shortens the page would bring its end, and the form with it, up
+        // from under the finger.
+        const listening = new AbortController();
+        const stay = () => {
+          const { top, bottom } = host.getBoundingClientRect();
+          const room = Math.round(Math.min(bottom, innerHeight) - top);
+          host.style.setProperty("--lf-playground-room", `${room}px`);
+        };
+        const { signal } = listening;
+        // As the press begins, since a page script that hears this write redraws from the
+        // settings, which would take back the one being set.
+        for (const type of ["pointerdown", "keydown"])
+          deck.addEventListener(type, stay, { capture: true, signal });
         const observer = sizeObserver(measure);
         observer.observe(deck);
         if (foot) observer.observe(foot);
-        return () => observer.disconnect();
+        return () => {
+          observer.disconnect();
+          listening.abort();
+        };
       }),
     ),
   );
@@ -1516,6 +1532,15 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
   }
   return names;
 }
+
+/** Leaf's own button, which stands among the buttons of settings that stick at a phone's
+ *  foot (`../defaults.css`), so that neither covers the other. */
+const SEAT: SourceElement = {
+  tag: "lf-icon",
+  key: "leaf-seat",
+  attrs: { "data-lf-gen": "1" },
+  children: [],
+};
 
 // ---------- Leaf's state ----------
 
@@ -2421,14 +2446,19 @@ export const Playground = Html.component({
         typeof node !== "string" && !("hidden" in node.attrs),
     );
     const previews = blocks.filter(({ tag }) => tag !== "form");
+    const deck = laidOut ? blocks.find(({ tag }) => tag === "form") : undefined;
     const scrolls = (node: SourceElement) =>
       !laidOut || !blocks.includes(node)
         ? undefined
-        : node === blocks.find(({ tag }) => tag === "form")
+        : node === deck
           ? "controls"
           : previews.length === 1 && node === previews[0]
             ? "preview"
             : undefined;
+    const seated =
+      deck?.children.find(
+        (node) => typeof node !== "string" && node.tag === "footer",
+      ) ?? deck;
     const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
       if (typeof node === "string") return renderSource(h, node);
       const radio = picks.get(node);
@@ -2469,6 +2499,7 @@ export const Playground = Html.component({
             return [drawOption(each), ...(infos ? [drawInfo(option, node)] : [])];
           }),
           own.length > 0 && drawWords(own),
+          node === seated && renderSource(h, SEAT),
         ],
       });
       if (!own.length) return box;

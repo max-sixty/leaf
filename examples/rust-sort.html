@@ -223,8 +223,9 @@
                 >rust-lang/rust#38192</a
               >
               replaced <code>slice::sort</code> with a merge sort that borrows from
-              TimSort. On the pull request’s benchmarks, sorting an already ascending
-              slice got 89% faster, a descending one 95%, and a random one 4%.
+              TimSort. On the pull request’s benchmarks of large slices, sorting an
+              already ascending slice took 89% less time, a descending one 95% less, and
+              a random one 4% less.
             </p>
             <p id="sort-source-note">
               Quoted from

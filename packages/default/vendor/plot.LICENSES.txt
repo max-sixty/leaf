@@ -1,6 +1,8 @@
 Third-party licenses for plot
 
 ===== @observablehq/plot 0.6.19 (ISC) =====
+Source: https://github.com/observablehq/plot
+
 Copyright 2020-2025 Observable, Inc.
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -16,6 +18,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== binary-search-bounds 2.0.5 (MIT) =====
+Source: https://github.com/mikolalysenko/binary-search-bounds
+
 The MIT License (MIT)
 
 Copyright (c) 2013-2015 Mikola Lysenko
@@ -39,6 +43,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== d3-array 3.2.5 (ISC) =====
+Source: https://github.com/d3/d3-array
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -54,6 +60,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-axis 3.0.1 (ISC) =====
+Source: https://github.com/d3/d3-axis
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -69,6 +77,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-color 3.1.1 (ISC) =====
+Source: https://github.com/d3/d3-color
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -84,6 +94,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-contour 4.0.3 (ISC) =====
+Source: https://github.com/d3/d3-contour
+
 Copyright 2012-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -99,6 +111,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-delaunay 6.0.6 (ISC) =====
+Source: https://github.com/d3/d3-delaunay
+
 Copyright 2018-2026 Observable, Inc.
 Copyright 2021 Mapbox
 
@@ -115,6 +129,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-format 3.1.3 (ISC) =====
+Source: https://github.com/d3/d3-format
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -130,6 +146,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-geo 3.1.2 (ISC) =====
+Source: https://github.com/d3/d3-geo
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -166,6 +184,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== d3-hierarchy 3.1.3 (ISC) =====
+Source: https://github.com/d3/d3-hierarchy
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -181,6 +201,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-interpolate 3.0.2 (ISC) =====
+Source: https://github.com/d3/d3-interpolate
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -196,6 +218,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-path 3.1.1 (ISC) =====
+Source: https://github.com/d3/d3-path
+
 Copyright 2015-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -211,6 +235,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-random 3.0.2 (ISC) =====
+Source: https://github.com/d3/d3-random
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -226,6 +252,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-scale 4.0.3 (ISC) =====
+Source: https://github.com/d3/d3-scale
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -241,6 +269,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-scale-chromatic 3.1.1 (ISC) =====
+Source: https://github.com/d3/d3-scale-chromatic
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -271,6 +301,8 @@ CONDITIONS OF ANY KIND, either express or implied. See the License for the
 specific language governing permissions and limitations under the License.
 
 ===== d3-selection 3.0.1 (ISC) =====
+Source: https://github.com/d3/d3-selection
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -286,6 +318,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-shape 3.2.1 (ISC) =====
+Source: https://github.com/d3/d3-shape
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -301,6 +335,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-time 3.1.1 (ISC) =====
+Source: https://github.com/d3/d3-time
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -316,6 +352,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== d3-time-format 4.1.1 (ISC) =====
+Source: https://github.com/d3/d3-time-format
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -331,6 +369,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== delaunator 5.1.0 (ISC) =====
+Source: https://github.com/mapbox/delaunator
+
 ISC License
 
 Copyright (c) 2026, Mapbox
@@ -348,6 +388,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== internmap 2.0.3 (ISC) =====
+Source: https://github.com/mbostock/internmap
+
 Copyright 2021 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -363,6 +405,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== interval-tree-1d 1.0.4 (MIT) =====
+Source: https://github.com/mikolalysenko/interval-tree-1d
+
 The MIT License (MIT)
 
 Copyright (c) 2013 Mikola Lysenko
@@ -386,6 +430,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== isoformat 0.2.1 (ISC) =====
+Source: https://github.com/mbostock/isoformat
+
 Copyright 2021 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -401,6 +447,8 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ===== robust-predicates 3.0.3 (Unlicense) =====
+Source: https://github.com/mourner/robust-predicates
+
 This is free and unencumbered software released into the public domain.
 
 Anyone is free to copy, modify, publish, use, compile, sell, or

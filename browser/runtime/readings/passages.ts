@@ -110,11 +110,12 @@
    `focused` (dom/focus.js) descends through retargeted `document.activeElement`
    until it finds the actual control.
 
-   Hit testing asks two different questions. `elementFromPointAcross` and the marks'
-   hit test (annotations/comment-marks.js, `markHit`) may descend into a declared shadow
-   root when the exact marked text matters.
-   The aim's hand (annotations/composing/aim.js) keeps document retargeting, since the host is
-   the element that wears it. Choose the reading by the question, not by convenience.
+   Hit testing asks two different questions. Where the exact element matters,
+   `elementFromPointAcross` and the marks' hit test (annotations/comment-marks.js,
+   `markHit`) descend into a declared shadow root, as the aim does to place its hand and
+   crosshair (annotations/composing/aim.js). Where the widget is enough,
+   `document.elementFromPoint` names the host. Choose the reading by the question, not by
+   convenience.
 
    The page's widget inventory remains the document's declared inventory. Do not
    silently discover nested widget families inside shadow roots as new top-level

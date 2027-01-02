@@ -52,11 +52,10 @@ const DIGIT = /^\d$/u;
 const isNumber = (title: string) => title !== "" && !Number.isNaN(Number(title));
 
 /** The digit that gives each of `answers`, in the order they are listed, or undefined for
- *  one that has none. A digit never gives an answer named by another number, and the
- *  digits rise down the list as far as the names allow. An answer named by one digit has
- *  it, and one named by a longer number has none. One named in words has the digit among
- *  its `keys`, or else the next after the highest above it, where no answer below has
- *  that one or a lower. */
+ *  one that has none. A digit never gives an answer named by another number. An answer
+ *  named by one digit has it, and one named by a longer number has none. One named in
+ *  words has the digit among its `keys`, or else the next after the highest above it, or,
+ *  where an answer below has that one or a lower, the next after the highest of all. */
 export const answerDigits = (
   answers: readonly { readonly title: string; readonly keys?: readonly string[] }[],
 ): (string | undefined)[] => {
@@ -67,7 +66,7 @@ export const answerDigits = (
       : keys.find((key) => DIGIT.test(key) && !titles.includes(key)),
   );
   let highest = 0;
-  return own.map((named, at) => {
+  const inPlace = own.map((named, at) => {
     const digit = named ?? String(highest + 1);
     if (!DIGIT.test(digit)) return undefined;
     const clashes =
@@ -77,5 +76,9 @@ export const answerDigits = (
     if (clashes) return undefined;
     highest = Math.max(highest, Number(digit));
     return digit;
+  });
+  return inPlace.map((digit, at) => {
+    if (digit !== undefined || isNumber(titles[at]!) || highest >= 9) return digit;
+    return String(++highest);
   });
 };

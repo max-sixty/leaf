@@ -4,8 +4,7 @@
    `withKeys`). Each has a digit (lib/keys.ts, `answerDigits`), which gives it wherever the
    user is in the question: in the widget, or at anything that stands for the question
    (state/work/source.ts, `questionScope`), as the group round it does while they read its
-   evidence. An answer keeps its digit as a revision adds or drops others, so one that
-   arrives has none where no digit is free in its place. */
+   evidence. An answer keeps its digit as a revision adds or drops others. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";

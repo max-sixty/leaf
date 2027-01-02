@@ -15,11 +15,10 @@ export declare const rowWalkKeys: <Msg>(id: string, noun: string, message: (bind
     message: Msg;
 }[];
 /** The digit that gives each of `answers`, in the order they are listed, or undefined for
- *  one that has none. A digit never gives an answer named by another number, and the
- *  digits rise down the list as far as the names allow. An answer named by one digit has
- *  it, and one named by a longer number has none. One named in words has the digit among
- *  its `keys`, or else the next after the highest above it, where no answer below has
- *  that one or a lower. */
+ *  one that has none. A digit never gives an answer named by another number. An answer
+ *  named by one digit has it, and one named by a longer number has none. One named in
+ *  words has the digit among its `keys`, or else the next after the highest above it, or,
+ *  where an answer below has that one or a lower, the next after the highest of all. */
 export declare const answerDigits: (answers: readonly {
     readonly title: string;
     readonly keys?: readonly string[];

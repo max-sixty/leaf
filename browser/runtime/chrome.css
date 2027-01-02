@@ -91,30 +91,6 @@
   animation: lf-runtime-4f3c2a8d-working var(--lf-motion-disclosure) linear
     var(--lf-motion-working-delay) both;
 }
-/* Holding ⌥ changes what a click means. The aim's mark (`[data-lf-aimed]`, element-marks.css)
-   answers which item a press takes, and the hand over it that a press takes one.
-   Both are painted from one reading (`Aim.pointed`), so cursor and mark cannot
-   disagree. The hand stands on the element under the pointer (annotations/composing/aim.js), so
-   arming and a crossing restyle only what that element holds. Between the items an item
-   holds, the element under the pointer is the outer item itself, and a press there takes
-   it. That is how a comment takes a large item, such as a whole article, which the
-   maintainer requires. Between a page's sections the item is the article, so arming and
-   a crossing there restyle the whole page. The maintainer accepts that cost against
-   Responsiveness (root `AGENTS.md`), and a cheaper hand is welcome if a press there
-   still takes the article. An arrow there would say a press takes nothing. A hand on a
-   Leaf element under the pointer would cost less, but every reading of what lies under
-   the pointer would then have to look through that element. Elsewhere a press takes
-   nothing and the page keeps its own cursor, the I-beam over words no item
-   holds: an arrow declared on the body for them would restyle every element each time
-   the page arms or disarms, which can take Firefox over a second on a page of large text
-   documents. A control keeps its own cursor while armed. Only an armed page or
-   Design mode paints the hand, so the rule reads no mark on `body`, whose every change
-   makes Firefox visit the whole page. Where the aim's press takes an item on the page,
-   it takes it whatever cursor the page gives the item, so the hand covers that cursor,
-   as the crosshair does (integration.css). */
-body [data-lf-over-item] {
-  cursor: pointer !important;
-}
 /* A finger held on a picture offers it to comment on (composing/long-press.ts). Safari would open
    its menu for the picture, or select the words nearest it, which would be offered
    instead. A drawing's own words stay the phone's to select. To save a picture, the

@@ -1021,7 +1021,10 @@ export function foldedPassage(view: ReadingPlace, before: SourceIndex) {
     if (!switcher) continue;
     const stood = viewChildren(before.byId.get(switcher.id)?.children);
     const theirs = stood.find((member) => sourceHolds(before, member, view.element));
-    const gone = theirs && !switcher.querySelector(`#${CSS.escape(theirs.attrs.id!)}`);
+    // A member with no id, as a deck's card may be, can't be told from the others, so it
+    // stands.
+    const id = theirs?.attrs.id;
+    const gone = id && !switcher.querySelector(`#${CSS.escape(id)}`);
     if (stood.length && !gone) return null;
   }
   if (words) return closedOver(words.node) && { words: holder };

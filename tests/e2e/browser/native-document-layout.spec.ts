@@ -764,8 +764,8 @@ test(
       <div style="display:grid;grid-template-columns:1fr 100px"><div id="across" style="overflow-x:auto;zoom:0.9"><p style="width:2000px;text-align:end"><span>The far end</span></p></div><p id="beside">Beside</p></div>
       <div id="floated" style="overflow-x:auto;float:left;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>
       <div id="panel" style="display:flex;flex-direction:column;height:60px;min-height:50px"><div id="held" style="flex:1;min-height:0;overflow-y:auto"><p>One</p><p>Two</p><p>Three</p></div><p id="after">After</p></div>
-      <div style="display:flex;height:200px;min-height:100px"><div style="overflow-y:auto;flex:1"><p>A note</p></div><i id="bar" style="width:40px;height:90%"></i></div>
-      <div style="position:relative;min-height:200px" id="framed"><div style="position:absolute;inset:10px;overflow:auto"><p>Placed</p></div></div>
+      <div id="row" style="display:flex;height:200px;min-height:100px"><div style="overflow-y:auto;flex:1"><p>A note</p></div><i id="bar" style="width:40px;height:90%"></i></div>
+      <div style="position:relative;min-height:200px" id="framed"><div id="placed" style="position:absolute;inset:10px;overflow:auto"><p>Placed</p></div></div>
       <div id="down" style="overflow-y:auto;height:60px"><p>First</p><p>Second</p><p><span>The last line</span></p></div>
       <div id="narrow" style="overflow-x:auto;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>`,
       ),
@@ -787,6 +787,7 @@ test(
     await page.emulateMedia({ media: "print" });
     for (const id of ["table", "across", "down"])
       await expect(page.locator(`#${id}`)).toHaveCSS("overflow-y", "visible");
+    await expect(page.locator("#placed")).toHaveCSS("overflow-y", "auto");
     await page.emulateMedia({ media: null });
     await page.evaluate(() => dispatchEvent(new Event("afterprint")));
     await expect(page.locator("#across")).toHaveCSS("overflow-x", "auto");
@@ -826,6 +827,9 @@ test(
           }>((done) => {
             const right = (selector: string) =>
               document.querySelector(selector)!.getBoundingClientRect().right;
+            const over = (above: string, below: string) =>
+              document.querySelector(above)!.getBoundingClientRect().bottom -
+              document.querySelector(below)!.getBoundingClientRect().top;
             const read = () =>
               done({
                 sheet: document.documentElement.clientWidth,
@@ -841,10 +845,10 @@ test(
                 own: ["#bar", "#framed"].map(
                   (selector) => document.querySelector(selector)!.clientHeight,
                 ),
-                over:
-                  document.querySelector("#held p:last-child")!.getBoundingClientRect()
-                    .bottom -
-                  document.querySelector("#after")!.getBoundingClientRect().top,
+                over: Math.max(
+                  over("#held p:last-child", "#after"),
+                  over("#after", "#row"),
+                ),
                 zoom: getComputedStyle(document.querySelector("#narrow")!).zoom,
               });
             matchMedia("print").addEventListener("change", read, { once: true });

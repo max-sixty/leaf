@@ -72,7 +72,7 @@ import {
   pageWords,
   readingParent,
 } from "../readings/passages.js";
-import { WORKS } from "../dom/control-selectors.js";
+import { CONTROLS } from "../dom/control-selectors.js";
 import { pendingPlacement, placedThread } from "../records/thread/anchor-placement.js";
 import { THREAD_ROW } from "../records/thread/selectors.js";
 import {
@@ -665,7 +665,7 @@ export const commentMarksLayer = Layer.effectDiscard(
         // Words a control or a titled element holds are that element's to read.
         if (userAimed) pointMark(aimableAt(under) ? null : hit, at);
         else if (userScrolled) carryMark(aimableAt(under) ? null : hit, at);
-        const presses = hit && !closestAcross(under, WORKS);
+        const presses = hit && !closestAcross(under, CONTROLS);
         const handOn = presses ? document.elementFromPoint(at.x, at.y) : null;
         const handle = handleThread(under);
         const id = handle ?? hit?.id ?? null;
@@ -748,8 +748,9 @@ export const commentMarksLayer = Layer.effectDiscard(
     // mode's itself): a plain press on marked words opens their thread, the
     // one of several that `markHit` picks, where the user is, without travel.
     // Marked words may stand in a working control or editing region, whose native
-    // click keeps its meaning over the mark. So does a click a widget took, which it
-    // says by preventing the click's default (extending-leaf.md, "Focus, step
+    // click keeps its meaning over the mark. A plain tab stop, such as a code pane or a
+    // scrolling box, has no such click (`CONTROLS`). A click a widget took is the widget's,
+    // which it says by preventing the click's default (extending-leaf.md, "Focus, step
     // landings, and popovers"), as the keyboard reads a key (dom/keyboard/keyboard.js):
     // a press on an option card's marked words picks the option and opens no thread.
     // The hit is read at the pointer's record rather than the click's own coordinates,
@@ -772,7 +773,7 @@ export const commentMarksLayer = Layer.effectDiscard(
         return;
       }
       const target = eventSource(event);
-      if (event.defaultPrevented || closestAcross(target, WORKS)) return;
+      if (event.defaultPrevented || closestAcross(target, CONTROLS)) return;
       const at = pressIsKeyboardActivation(event)
         ? { x: event.clientX, y: event.clientY }
         : pointerAt();

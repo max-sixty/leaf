@@ -186,6 +186,7 @@ type MutableOwnTask = Types.Mutable<OwnTaskRecord>;
 export class TaskReading {
   readonly events: ReadonlyArray<EventRecord>;
   private _starts: Map<string, ServedStart> | undefined;
+  private readonly _holds = new Map<string, ReadonlyArray<EventRecord>>();
   private _ownTasks: ReadonlyArray<OwnTaskRecord> | undefined;
 
   constructor(events: ReadonlyArray<EventRecord>) {
@@ -231,6 +232,7 @@ export class TaskReading {
           leading: null,
           steps: [],
         });
+        this._holds.set(opened.id, [event]);
         continue;
       }
 
@@ -255,6 +257,7 @@ export class TaskReading {
             Object.assign(task, ended(event.state));
             task.end = makeTaskEnd(event, event.detail ?? null);
           } else {
+            this._holds.set(task.id, [...this.holdsOf(task), event]);
             task.state = event.state === "running" ? "waiting" : event.state;
             task.detail = event.state === "running" ? null : (event.detail ?? null);
             if (Object.hasOwn(event, "blocks") && event.blocks !== undefined) {
@@ -271,6 +274,11 @@ export class TaskReading {
 
   get openOwnTasks(): ReadonlyArray<OwnTaskRecord> {
     return this.ownTasks.filter((task) => isOpen(task));
+  }
+
+  /** The events that put an own task on hold and kept it there, while it is. */
+  holdsOf(task: Pick<OwnTaskRecord, "id" | "state">): ReadonlyArray<EventRecord> {
+    return task.state === "on_hold" ? (this._holds.get(task.id) ?? []) : [];
   }
 }
 

@@ -552,7 +552,7 @@ const outsideStamps = Effect.fnUntraced(function* (
     // The call a dialog asks about or was refused, so that the page drops the last one's at
     // once. Nothing else there moves the reading.
     const state = yield* SESSION_STATE.read(stateFilePath);
-    stamps.push(["$held", [state?.asks, state?.refused]]);
+    stamps.push(["$held", [state?.asks, state?.refusals]]);
   }
 
   const bindings = yield* boundPaths(canonicalDir).pipe(

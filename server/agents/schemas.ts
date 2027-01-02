@@ -202,21 +202,22 @@ export const ANTIGRAVITY_ENDPOINT = defineRecord({
  * from another Leaf version falls back to `undefined` instead of discarding the
  * rest of the state.
  */
-/** The call that waits for the user in the agent's own window: one a dialog asks about, or
- *  one the harness refused in `refused_turn`. */
-const HeldCallSchema = Schema.Struct({
-  call: ServedCall,
-  refused_turn: Schema.optionalKey(Schema.NullOr(Schema.String)),
+/** A call the harness refused in `turn`, and when: `what` names it to the user, a Bash
+ *  call by the agent's words for it and any other by its tool. */
+const RefusalSchema = Schema.Struct({
+  at: AwareDateTimeUtc,
+  turn: Schema.NonEmptyString,
+  what: Schema.NonEmptyString,
 });
-export type HeldCall = typeof HeldCallSchema.Type;
+export type Refusal = typeof RefusalSchema.Type;
 
 const SessionStateSchema = Schema.Struct({
   /** The last two calls dialogs asked about, and when (`askedCall` in `presence.ts`). */
   asks: tolerantOptional(
     Schema.Array(Schema.Struct({ at: AwareDateTimeUtc, call: ServedCall })),
   ),
-  /** The last call the harness refused. */
-  refused: tolerantOptional(HeldCallSchema),
+  /** The last calls the harness refused (`refusedCalls` in `activity.ts`). */
+  refusals: tolerantOptional(Schema.Array(RefusalSchema)),
   hooksRan: tolerantOptional(Schema.Boolean),
   hookRoot: tolerantOptional(Schema.String),
   pointed: tolerantOptional(PointedPagesSchema),

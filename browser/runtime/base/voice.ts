@@ -55,11 +55,12 @@ export const leafText = (text: string) => saidBy("leaf", text);
 // terminal, an editor's panel or a desktop app, so the agent's name says where.
 export const waitsInAgent = (agent: string, call?: ServedStep["call"]) =>
   leafText(`Waiting for you in ${agent}${call ? ` to allow ${callWords(call)}` : ""}`);
-// A call the harness refused, which no dialog waits on.
-export const refusedInAgent = (agent: string, call?: ServedStep["call"]) =>
-  leafText(
-    `Refused in ${agent}${call ? `: ${callWords(call)} — ask for it there` : ""}`,
-  );
+// A call the harness refused (`what`, the agent's words for it or its tool's name). Claude
+// Code takes the user's go-ahead for it only from its own window, where asking again names
+// the call and a bare yes sent while the agent works may not (measured at 2.1.358). The
+// call comes last, where a short seat cuts the line.
+export const refusedInAgent = (agent: string, what: string) =>
+  leafText(`Refused — ask in ${agent}’s window: ${what}`);
 const callWords = ({ tool, purpose }: NonNullable<ServedStep["call"]>) =>
   purpose ? `“${purpose}” (${tool})` : tool;
 export const keyWords = (keys: readonly string[]): KeyPart =>

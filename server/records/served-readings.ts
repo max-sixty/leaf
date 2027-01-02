@@ -229,7 +229,7 @@ export const ServedWorkReason = named(
       "delivery_failed",
     ]),
   ),
-  "What a state leaves out (`work-status.ts`). Under `running`: `awaiting_user`, the agent's turn waits on the user in its own window. Under `waiting`: `awaiting_user`, an update that turn has not started waits behind the same window; `refused`, the harness refused a call of the turn that took it in, which the user can ask for there; `delivery_failed`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a delivery nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the delivery grace, or while the session is away.",
+  "What a state leaves out (`work-status.ts`). Under `running`: `awaiting_user`, the agent's turn waits on the user in its own window. Under `waiting`: `awaiting_user`, an update that turn has not started waits behind the same window; `refused`, the harness refused a call made for it, which `detail` names and the user can allow there, as also under `on_hold`; `delivery_failed`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a delivery nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the delivery grace, or while the session is away.",
 );
 export type ServedWorkReason = typeof ServedWorkReason.Type;
 
@@ -295,8 +295,8 @@ const CompactActivityBase = {
   next_transition_at: NullableString,
   step: Schema.NullOr(ServedStep),
   refused: doc(
-    Schema.optionalKey(Schema.NullOr(ServedCall)),
-    "The call the harness refused in the last turn, while that turn owes an answer, or null.",
+    Schema.optionalKey(NullableString),
+    "A call the harness refused, a Bash call by the agent's words for it and any other by its tool, while what it was for waits on the user's go-ahead in the agent's own window and the session rests, or null.",
   ),
 };
 
@@ -880,7 +880,7 @@ export const ServedTask = named(
       answer: Schema.Null,
       detail: doc(
         NullableString,
-        "On an own task: the note for its current open status (such as what an `on_hold` task waits on), in the agent's words, or null.",
+        "On an own task: the note for its current open status (such as what an `on_hold` task waits on), in the agent's words, or null. Under `refused`, the call the harness refused.",
       ),
       blocks: doc(
         Strings,

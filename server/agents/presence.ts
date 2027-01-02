@@ -6,7 +6,7 @@
  * Uses Effect `Cache` bounded at 2 seconds (`PRESENCE_CACHE_TTL`) on top of
  * `Harnesses`'s 1s-TTL readers, suitable for long-lived page servers.
  */
-import type { ServedDoing } from "../records/served-readings";
+import type { ServedCall, ServedDoing } from "../records/served-readings";
 import {
   Cache,
   Context,
@@ -67,7 +67,7 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";
 import type {
-  HeldCall,
+  Refusal,
   LiveTurn,
   NudgeBackoff,
   ResolvedClaim,
@@ -227,7 +227,8 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
 export interface LiveFacts {
   readonly listening: boolean;
   readonly unanswered_wake: string | null;
-  readonly held?: HeldCall | null;
+  readonly asked?: ServedCall | null;
+  readonly refusals?: ReadonlyArray<Refusal>;
   readonly session_alive: boolean | null;
   readonly live_turn: LiveTurn | null;
   /** What the agent said of the call its open turn is making. */
@@ -308,13 +309,13 @@ const wakeFailed = (wake: NudgeBackoff | undefined, ending: string): boolean =>
 export const askedCall = (
   live: LiveTurn | null,
   state: SessionState | null | undefined,
-): HeldCall | null => {
+): ServedCall | null => {
   if (live?.state !== "awaiting_user") return null;
   const opened = parseRfc3339DateTime(live.since);
   const [ask, another] = (state?.asks ?? []).filter(({ at }) =>
     Option.exists(opened, (since) => DateTime.isGreaterThanOrEqualTo(at, since)),
   );
-  return ask && !another ? { call: ask.call } : null;
+  return ask && !another ? ask.call : null;
 };
 
 /** Stable 8-hex fingerprint of the facts a page is served. */
@@ -328,7 +329,8 @@ export const presenceFingerprint = (facts: ServedFacts): string =>
       facts.doing,
       facts.session_name,
       facts.input_wakes,
-      facts.held,
+      facts.asked,
+      facts.refusals,
     ]),
   ).slice(0, 8);
 
@@ -649,7 +651,8 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           session_alive: resolved !== null ? active !== null : null,
           live_turn: servedTurn,
           doing,
-          held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
+          asked: askedCall(liveTurn, sessionState),
+          refusals: sessionState?.refusals ?? [],
           session_name: sessionName,
           input_wakes: !failed && (inputWakes || opening),
           session_open: open,

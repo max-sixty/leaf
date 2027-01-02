@@ -6,7 +6,7 @@ import { waitsOnStep } from "../../browser/runtime/shared/work-status";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { type CanonicalActivity, workLists } from "../records/activity";
-import { UNNAMED_AGENT, readEvents } from "../records/events";
+import { type EventRecord, UNNAMED_AGENT, readEvents } from "../records/events";
 import { STRANDED } from "../records/work-status";
 import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
@@ -34,7 +34,7 @@ import { Delivery, inlineDelivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HARNESS_CACHE_TTL } from "./harnesses/types";
 import { Presence } from "./presence";
-import { Sessions } from "./sessions";
+import { Sessions, turnIdOf } from "./sessions";
 import { Wake } from "./wake";
 import { cmdWait } from "./watch";
 
@@ -328,7 +328,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   }
 
   // A dialog names its call, even a subagent's once the turn that started it has ended. A
-  // refusal stands on what its turn left, until that is answered or withdrawn.
+  // refusal stands on the request it was made for, until the agent or the user ends that.
   {
     const sid = "s-held";
     const page = yield* initPage(path.join(dir, sid));
@@ -359,24 +359,72 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     assert.strictEqual(unnamed?.kind, "awaiting_user");
     assert.isUndefined(unnamed?.call);
 
+    // A refused call stands on what its turn left unanswered.
     yield* hook("claude-code", "PermissionDenied", sid, payload);
     yield* setReg(sid, "idle");
     const reading = actOf(page).pipe(
       Effect.map((act) => [
         act.refused,
-        act.answers.filter((item) => item.reason === "refused").map((i) => i.input),
+        [...act.answers, ...act.own_tasks].flatMap((item) =>
+          item.reason === "refused" ? [[item.id, item.detail]] : [],
+        ),
       ]),
     );
-    assert.deepStrictEqual(yield* reading, [call, [push.id, sum.id]]);
-    const answered = { parent: sum.id, responds: sum.id, text: "Four." };
-    yield* appendEvent(page, { kind: "reply", author: "agent", ...answered });
-    assert.deepStrictEqual(yield* reading, [call, [push.id]]);
-    // What another tool calls a description can be what it sends.
-    const filing = { ...payload, tool_name: "mcp__tracker__create" };
+    assert.deepStrictEqual(
+      (yield* actOf(page)).answers.map((item) => [item.input, item.detail]),
+      [push, sum].map(({ id }) => [id, call.purpose]),
+    );
+    const answer = (
+      to: EventRecord,
+      turn: string,
+      fields: Readonly<Record<string, unknown>> = {},
+    ) =>
+      appendEvent(page, {
+        kind: "reply",
+        author: "agent",
+        session: sid,
+        turn,
+        parent: to.id,
+        responds: to.id,
+        text: "Answered.",
+        ...fields,
+      });
+    const turn = turnIdOf(yield* sessions.readLifecycle(sid))!;
+    yield* answer(sum, turn);
+    // The agent answers the request too, and owes the push. A later turn, which has
+    // another call refused, leaves it standing. What the turn answered carries nothing.
+    const hold = { state: "on_hold", title: "Push", detail: "permission" };
+    const owed = yield* answer(push, turn, { task: hold });
+    const standing = [call.purpose, [[owed.id, call.purpose]]];
+    assert.deepStrictEqual(yield* reading, standing);
+    yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t2" });
+    const filing = { prompt_id: "t2", tool_name: "mcp__tracker__create" };
     yield* hook("claude-code", "PermissionDenied", sid, filing);
-    assert.deepStrictEqual(yield* reading, [{ tool: filing.tool_name }, [push.id]]);
-    // The user withdraws it.
-    yield* appendEvent(page, { kind: "undo", author: "user", undoes: push.id });
+    yield* hook("claude-code", "Stop", sid, { prompt_id: "t2" });
+    assert.deepStrictEqual(yield* reading, standing);
+    // The agent can say again that it waits, as after a yes on the page.
+    yield* appendEvent(page, {
+      kind: "task_status",
+      author: "agent",
+      session: sid,
+      turn: "t3",
+      item: owed.id,
+      state: "on_hold",
+      detail: "your yes in Claude Code",
+    });
+    assert.deepStrictEqual(yield* reading, standing);
+    // The user lets it go by resolving the thread; the agent, by ending the task.
+    const settle = { author: "user", thread: push.id };
+    yield* appendEvent(page, { kind: "resolve", ...settle });
+    assert.deepStrictEqual(yield* reading, [null, []]);
+    yield* appendEvent(page, { kind: "reopen", ...settle });
+    assert.deepStrictEqual(yield* reading, standing);
+    yield* appendEvent(page, {
+      kind: "task_status",
+      author: "agent",
+      item: owed.id,
+      state: "done",
+    });
     assert.deepStrictEqual(yield* reading, [null, []]);
   }
 

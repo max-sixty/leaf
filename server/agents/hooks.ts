@@ -96,6 +96,9 @@ const callOf = ({ tool_name, tool_input }: HookPayload) => ({
     }),
 });
 
+/** How many refused calls a session keeps. */
+const REFUSALS_KEPT = 20;
+
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
 
@@ -365,6 +368,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         // A subagent's call can come after its turn has closed, and opens none.
         if (event === "PermissionRequest" || event === "PermissionDenied") {
+          const at = yield* DateTime.now;
           const call = callOf(payload);
           let held: (state: SessionState) => SessionState;
           if (event === "PermissionRequest") {
@@ -376,7 +380,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               yield* emit(permissionAnswer(allowed));
               return;
             }
-            const at = yield* DateTime.now;
             held = ({ asks = [], ...state }) => ({
               ...state,
               asks: [...asks.slice(-1), { at, call }],
@@ -384,10 +387,14 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           } else {
             // A subagent's call keeps the prompt of the turn that started it.
             const turn = turnIdOf(yield* sessions.readLifecycle(sid));
-            const own = turn !== null && claudeCodePrompt(turn) === payload.prompt_id;
-            held = (state) => ({
+            if (turn === null || claudeCodePrompt(turn) !== payload.prompt_id) return;
+            const what = call.purpose ?? call.tool;
+            // Claude Code has the agent repeat a refused call as its turn's last.
+            held = ({ refusals = [], ...state }) => ({
               ...state,
-              refused: { call, refused_turn: own ? turn : null },
+              refusals: refusals.some((one) => one.turn === turn && one.what === what)
+                ? refusals
+                : [...refusals, { at, turn, what }].slice(-REFUSALS_KEPT),
             });
           }
           yield* sessions.updateState(sid, (state) =>

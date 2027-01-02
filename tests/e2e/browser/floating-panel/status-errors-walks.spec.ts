@@ -1103,9 +1103,9 @@ test("a call waiting for the user is named whole on a phone", async ({
   await fromBody(page, "t");
   await expect(viewOf(page, "thread")).toContainText("Waiting for you in Codex");
   await whole(`Waiting for you in Codex to allow ${named}`);
-  part = { step: null, refused: call };
+  part = { step: null, refused: call.purpose };
   await appendComment(served, "And the sum?");
-  await whole(`Refused in Codex: ${named} — ask for it there`);
+  await whole(`Refused — ask in Codex’s window: ${call.purpose}`);
 });
 
 test("the field's title gives a status whole only where the field cuts it short", async ({

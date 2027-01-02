@@ -551,7 +551,11 @@ function threadStands(
   const leading = threadLeading(thread, agent);
   const word = threadWord(thread, agent);
   const since = thread.resolved ? null : (leading?.since ?? null);
-  const detail = leading?.turn === "agent" ? leading.workflow?.detail : null;
+  // The word of a refused call names it already.
+  const detail =
+    leading?.turn === "agent" && leading.workflow?.reason !== "refused"
+      ? leading.workflow?.detail
+      : null;
   const unread = thread.unread.length;
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
   const parts = [

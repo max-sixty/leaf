@@ -59,10 +59,9 @@ const widgetWorkflow = (
 // nothing different of the user.
 // Quiet names the agent: “Gone quiet” left readers guessing who or what had.
 const REASON_WORDS: Record<
-  Exclude<NonNullable<Workflow["reason"]>, "awaiting_user">,
+  Exclude<NonNullable<Workflow["reason"]>, "awaiting_user" | "refused">,
   (agent: string) => string
 > = Object.freeze({
-  refused: (agent) => refusedInAgent(agent).text,
   stopped: () => "Stopped",
   quiet: (agent) => `${capitalized(agent)} went quiet`,
   undelivered: (agent) => `Still queued for ${agent}`,
@@ -88,6 +87,7 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
   if (workflow.unsent) return WAITING_TO_SEND;
   const { state, reason } = workflow;
   if (reason === "awaiting_user") return waitsInAgent(agent);
+  if (reason === "refused") return refusedInAgent(agent, workflow.detail ?? "");
   const waitingWord = workflow.unclaimed
     ? UNCLAIMED
     : workflow.away
@@ -99,7 +99,6 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
       : leafText(REASON_WORDS[reason ?? "quiet"](agent));
   if (state === "running") return agentText("On it");
   if (reason === "delivery_failed") return NOT_ANSWERED;
-  if (reason === "refused") return refusedInAgent(agent);
   return workflow.delivered
     ? leafText("Delivered")
     : workflow.launching
@@ -197,21 +196,23 @@ export const ownTaskWord = (
 ) =>
   task.reason === "awaiting_user"
     ? waitsInAgent(agent)
-    : task.reason !== null
-      ? leafText(REASON_WORDS[task.reason](agent))
-      : task.state === "stalled"
-        ? leafText(REASON_WORDS.quiet(agent))
-        : agentText(
-            task.state === "running"
-              ? "On it"
-              : task.state === "on_hold"
-                ? task.detail
-                  ? `Waiting on ${task.detail}`
-                  : "On hold"
-                : task.state === "later"
-                  ? "Later"
-                  : "Still to do",
-          );
+    : task.reason === "refused"
+      ? refusedInAgent(agent, task.detail ?? "")
+      : task.reason !== null
+        ? leafText(REASON_WORDS[task.reason](agent))
+        : task.state === "stalled"
+          ? leafText(REASON_WORDS.quiet(agent))
+          : agentText(
+              task.state === "running"
+                ? "On it"
+                : task.state === "on_hold"
+                  ? task.detail
+                    ? `Waiting on ${task.detail}`
+                    : "On hold"
+                  : task.state === "later"
+                    ? "Later"
+                    : "Still to do",
+            );
 
 // Whose turn a thread is while it isn't resolved: the user's where the record that
 // speaks for it (`leading`) waits on them, else the agent's, with the record, whose

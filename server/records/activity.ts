@@ -118,10 +118,12 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
-  readonly held?: Readonly<{
-    readonly call: ServedCall;
-    readonly refused_turn?: string | null;
-  }> | null;
+  readonly asked?: ServedCall | null;
+  readonly refusals?: ReadonlyArray<{
+    readonly at: DateTime.DateTime;
+    readonly turn: string;
+    readonly what: string;
+  }>;
   readonly ended?: string | null;
   readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly unanswered_wake: string | null;
@@ -298,8 +300,7 @@ export const claimantTurn = (
     since: from !== null ? DateTime.formatIsoOffset(from) : null,
   });
   // A dialog stands whatever turn has begun or ended since: a subagent's outlasts its own.
-  const asked =
-    present.held?.refused_turn === undefined ? present.held?.call : undefined;
+  const asked = present.asked;
   const atDialog =
     said === AWAITING_USER
       ? { ...taking(AWAITING_USER, since), ...(asked && { call: asked }) }
@@ -515,6 +516,7 @@ const resolveOwnTaskStatuses = (
     OwnTaskRecord & {
       state: WorkStatusState;
       reason: ServedWorkReason;
+      detail: string | null;
       leading: string | null;
     }
   >,
@@ -524,6 +526,7 @@ const resolveOwnTaskStatuses = (
     OwnTaskRecord & {
       state: WorkStatusState;
       reason: ServedWorkReason;
+      detail: string | null;
       start: OwnTaskRecord["start"];
       leading: string | null;
     }
@@ -689,22 +692,39 @@ export const canonicalActivity = (
     }
   }
 
-  // A call the harness refused is said on what its turn took in or started and still owes.
-  const unanswered =
-    held &&
-    present.held &&
-    present.held.refused_turn === present.turn &&
-    turn.step === null &&
-    !turn.running
-      ? [...answers, ...ownTasks].filter(
-          (item) =>
-            ("delivery_turn" in item && item.delivery_turn === present.turn) ||
-            inHandStarts.get(item.id)?.turn === present.turn,
-        )
-      : [];
-  for (const item of unanswered) {
-    item.state = "waiting";
+  // A call the harness refused stands on the request it was made for, as far as the log
+  // tells which that is: each task the agent put on hold after it in the same turn, and,
+  // once nothing runs, what the turn took in or started and left unanswered. It names no
+  // request the turn answered. It goes once the agent ends the task or the user resolves
+  // the thread.
+  const refusals = held ? (present.refusals ?? []) : [];
+  const resting = turn.step === null && !turn.running;
+  let refused: string | null = null;
+  const refuse = (item: WorkflowStatus | (typeof ownTasks)[number], what: string) => {
     item.reason = "refused";
+    item.detail = what;
+    if (resting) refused = what;
+  };
+  for (const task of ownTasks) {
+    if (task.thread !== null && work.threads.get(task.thread)?.resolved) continue;
+    const holds = work.log.holdsOf(task);
+    const refusal = refusals.findLast(({ at, turn: of }) =>
+      holds.some(
+        ({ turn: held, ts }) =>
+          held === of && DateTime.isLessThanOrEqualTo(at, parseMoment(ts)!),
+      ),
+    );
+    if (refusal !== undefined) refuse(task, refusal.what);
+  }
+  for (const item of resting ? [...answers, ...ownTasks] : []) {
+    const start = inHandStarts.get(item.id);
+    const refusal = refusals.findLast(
+      ({ turn: of }) =>
+        ("delivery_turn" in item && item.delivery_turn === of) || start?.turn === of,
+    );
+    if (refusal === undefined) continue;
+    item.state = "waiting";
+    refuse(item, refusal.what);
     inHandStarts.delete(item.id);
   }
 
@@ -835,7 +855,7 @@ export const canonicalActivity = (
     next_transition_at:
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
-    refused: unanswered.length > 0 ? present.held!.call : null,
+    refused,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: resolveRecordStatuses(updates, servedWorkflowsList),

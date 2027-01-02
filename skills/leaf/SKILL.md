@@ -246,6 +246,12 @@ instead of joining them.
 Settle an answer the user gave in chat or another thread before starting the work it
 triggers (`references/authoring-revisions.md`, "Honor user state").
 
+When Claude Code refuses a call the user asked for on the page, answer their message at
+once with `--task "<what it was to do>" --on-hold`, saying what is and isn't done, and go
+on with your other work. Leaf tells them there to ask in your own window, the only
+place Claude Code takes their go-ahead, so don't ask for one on the page or say that the
+call will run.
+
 Keep the page and its threads current as work moves on. Reread the whole page and bring
 all of it up to date for where the work stands now rather than patching old sentences:
 open work and open questions fill the column, and finished work they have read shrinks to

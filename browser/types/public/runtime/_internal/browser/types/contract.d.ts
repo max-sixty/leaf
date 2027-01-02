@@ -146,7 +146,7 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
-    "refused"?: ServedCall | null;
+    "refused"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "stalled";
@@ -163,7 +163,7 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
-    "refused"?: ServedCall | null;
+    "refused"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "waiting";
@@ -180,7 +180,7 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
-    "refused"?: ServedCall | null;
+    "refused"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "idle";
@@ -197,7 +197,7 @@ export type ServedCompactActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
-    "refused"?: ServedCall | null;
+    "refused"?: string | null;
 };
 export type ServedActivity = {
     "presence": "here" | "away";
@@ -215,7 +215,7 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
-    "refused"?: ServedCall | null;
+    "refused"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -237,7 +237,7 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
-    "refused"?: ServedCall | null;
+    "refused"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -259,7 +259,7 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
-    "refused"?: ServedCall | null;
+    "refused"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -281,7 +281,7 @@ export type ServedActivity = {
     "ts": string | null;
     "next_transition_at": string | null;
     "step": ServedStep | null;
-    "refused"?: ServedCall | null;
+    "refused"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;

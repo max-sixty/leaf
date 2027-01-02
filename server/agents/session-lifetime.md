@@ -117,10 +117,18 @@ once, on the session, and a finished page of a busy session reads `idle`. The pa
 page reads both, since its status is the agent's. While the session works, a `running`
 page also serves `doing`: the Bash call the session is making in its open turn, or made
 last while it makes no other, where that is newer than the agent's line, in the words
-the agent gave it. Only Claude Code records them. A call Claude Code refused opens no
-dialog the user can answer from the page. The page says it was refused (`refused`) from
-the end of that turn until the agent answers each update the turn took in or started, or
-another turn begins.
+the agent gave it. Only Claude Code records them.
+
+Claude Code's auto mode takes the user's go-ahead for a call it refused only in its own
+window, so the page says which call it was and what to do there, on the request it was
+made for (`reason: "refused"`). That is each task the agent put on hold after the refusal
+in the same turn, and, once the session rests, what the turn took in or started and left
+unanswered. It stands through later turns until the agent ends the task or answers, or
+the user resolves the thread. `refused` names one such call while the session rests.
+As the turn ends, Claude Code offers “Run anyway?” for the call, if it was the turn's
+last, and keeps the offer through the turns Leaf starts, until the user types a prompt.
+Asking again there works with or without the offer, during a turn too (measured at
+2.1.358).
 
 Beside those, `presence` says whether anyone would take input (`here`, `away` between
 turns, or `gone` when no session holds the page), and `intervention` names what else

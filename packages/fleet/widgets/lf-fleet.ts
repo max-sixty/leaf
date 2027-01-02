@@ -1668,7 +1668,7 @@ function renderLine(
         ? keys
             .control(h.button, "fleet.line")
             .attrs(buttonAttributes("word", "lf-fleet-line-on"))
-            .attr("data-lf-next", here ? undefined : "")
+            .attr("data-lf-next", !here && now.length > 0 ? "" : undefined)
             .attr("disabled", readonly ? "" : undefined)
             .on("click", FleetMessage.GoOn())
             .children(here && !again ? "Not now" : "Next")
@@ -1705,7 +1705,12 @@ function renderLine(
         ? h.span
             .class("lf-fleet-line-count")
             .children(
-              now.length > 0 ? `${now.length} left` : says(`${later.length} put off`),
+              [
+                now.length > 0 && `${now.length} left`,
+                later.length > 0 && `${later.length} put off`,
+              ]
+                .filter(Boolean)
+                .join(" · "),
             )
         : null,
     );

@@ -1134,8 +1134,6 @@ test("Story.explore: CommentField error-cover, busy, uploading, refused-media, a
   const fieldCommands = [
     [{ name: "CommentField.acts" }, { success: () => [Component.noop] }],
     [{ name: "CommentField.upload" }, { success: () => [Component.noop] }],
-    [{ name: "CommentField.toWordsEnd" }, { success: () => [Component.noop] }],
-    [{ name: "CommentField.backToWords" }, { success: () => [Component.noop] }],
     [{ name: "CommentField.returnToWords" }, { success: () => [Component.noop] }],
     [{ name: "CommentField.leave" }, { success: () => [Component.noop] }],
     [{ name: "CommentField.rememberWriting" }, { success: () => [Component.noop] }],

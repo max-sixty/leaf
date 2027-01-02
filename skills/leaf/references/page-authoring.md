@@ -37,6 +37,11 @@ afterward. A page answering “Why does the upload fail?” opens “You drop in
 and the bar stops at 99%.” The reader does not know the internal names you have been
 working with.
 
+To explain how something works, such as a colleague's change, open with one simple picture
+of its steps in that case, with what is new marked. Follow it with a sentence or two on
+each step, then the code. Hand the page over once you have read the code, before you run
+any of it, so that the reader can start. Then try what the page says and correct it there.
+
 Pick the form that fits the material:
 
 - **Quantities compared by length, position, or slope** → a chart widget, which draws
@@ -64,8 +69,9 @@ including the heading and opening, and make clear which control sends you an ans
 Let the reader verify every claim on the spot. Place the decisive case or verbatim source
 lines, in context and with their conditions, right beside it. Keep longer supporting
 material whole inside `<details>`, or explain how to reach it when size or privacy
-prevents inclusion. Separate observations from illustrative examples, check calculations
-and units against inputs, and call out conflicting evidence.
+prevents inclusion. Say which claims you tried, which you only read in the code or a
+source, and which you are guessing. Separate observations from illustrative examples,
+check calculations and units against inputs, and call out conflicting evidence.
 
 ## Reading cost
 
@@ -162,7 +168,11 @@ comments, reading position, and comparisons follow the work.
 
 ## Code reviews on a page
 
-A code review has two jobs: finding faults and showing the change. Do both yourself only
+A code review is for someone who asks what is wrong with a change or whether to accept it.
+Someone who asks to be walked through a change wants to understand it, even one that is
+waiting to be merged, so explain it ("Show the subject") and start no review.
+
+A review has two jobs: finding faults and showing the change. Do both yourself only
 when you cannot start a subagent or every check runs at once from existing setup.
 Otherwise delegate fault-finding to a fresh background subagent without this session's
 history in the same turn, deciding from reading the change without running tests first so

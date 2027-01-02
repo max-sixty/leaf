@@ -24,7 +24,7 @@ const OutlivingLayer = LiveLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
 const loadHosting = Effect.promise(() => import("../pages/hosting"));
 
 /**
- * `leaf hook --harness <name> [--if-claimed] [--fork]`
+ * `leaf hook --harness <name> [--if-claimed] [--fork] [--before-leaf]`
  *
  * `bin/leaf` runs `leaf hook … --watch` and `… --pages` in the session's process instead
  * (`../pages/session-process.ts`).
@@ -33,7 +33,7 @@ export const hookCommand = Command.make(
   "hook",
   {
     harness: Flag.Literals("harness", HOOK_HARNESS_NAMES).pipe(
-      Flag.withDescription("Harness name (claude-code, codex, pi, antigravity)."),
+      Flag.withDescription("The harness whose hook this is."),
     ),
     ifClaimed: Flag.Boolean("if-claimed").pipe(
       Flag.withDefault(false),
@@ -43,6 +43,12 @@ export const hookCommand = Command.make(
       Flag.withDefault(false),
       Flag.withDescription(
         "Handle a hooks-module or extension report for a fork or completion instruction.",
+      ),
+    ),
+    beforeLeaf: Flag.Boolean("before-leaf").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "The command about to run is `leaf`, so `bin/leaf` runs this hook even where Leaf has no state home yet.",
       ),
     ),
   },

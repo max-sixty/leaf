@@ -1,69 +1,59 @@
 # Questions
 
-Questions is the user's list of everything waiting on them. A widget there records a
-structured answer, and a thread message with `--question` asks for an answer in words. A
-question opens with nothing picked or ticked, the answer you recommend included.
+**Questions** is the user's list of everything waiting on them. An asking widget records a
+structured answer; a thread message with `--question` asks for words. Open every question
+with nothing pre-selected, including your recommendation.
 
 ## What a question holds
 
-Ask about outcomes the user would notice, steps that can't be undone, and what only they
-know or can permit. Settle the rest yourself, and say what you chose.
+Ask only about outcomes the user would notice, irreversible steps, and things only they
+know or can permit. Settle everything else yourself and state what you chose.
 
-Make each question self-contained, so the user can decide from it alone, without
-recalling the conversation or reading your notes. Open with the case that raises the
-choice: what someone does and sees now. Say what happens in that case under each
-option and what each costs, including the one you recommend, so they could reach your
-recommendation or turn it down for reasons the question gives. Find out what an option
-does before asking. Beside each pull request, issue, or commit the question mentions, say
-what it does in words the user uses, as in “Merging #431, the retry for dropped uploads”.
+Make each question self-contained so the user can decide without recalling chat or notes:
+open with the concrete case (what happens now), state what each option does and costs in
+that case (including your recommendation), verify what each option actually does before
+asking, and gloss every PR, issue, or commit in the user's words (“Merging #431, the retry
+for dropped uploads”).
 
-Say above the options what a pick does and how far any work goes: “Once you pick, I'll make
-the change with its tests and leave it uncommitted”. A pick starts work only on a result
-the user can already judge. For a plan, or a mix or new layout you haven't drawn yet, put
-the result on the page and ask there, unless they told you to go ahead: “Your picks settle
-the plan; then I'll ask here whether to build it”.
+State right above the options what a pick triggers and how far the work goes (“Once you
+pick, I'll make the change with tests and leave it uncommitted”). Start implementation
+only on a result the user can already judge; for a plan, hybrid, or unseen layout, put the
+result on the page and ask again unless they already told you to build it.
 
-Each option is a result the user can pick, so its title says what choosing it does to
-the subject, even when it changes nothing: “Generate shared types” and “Keep
-handwritten types”, rather than “Accept” and “Not now”. Write titles in your own voice
-(“I” is you, “you” is the user). Where options differ only in a value, such as a retention
-length, state its cost once above them. Put what a word or two can say in a short `.lf-tag`
-chip (“2 days”), and only the consequences that neither title nor chips show in prose.
-Class the name of an option you advise `lf-recommended`, which draws the chip. Order the options along the subject,
-such as from no change to the largest, with a recommended one in its
-natural place, and refer to them by title rather than by position or letter.
+Title each option by the result of choosing it—even when it changes nothing (“Keep
+handwritten types”, not “Not now”)—writing in your own voice (“I” is you, “you” is the
+user). Where options differ only in a value, state its cost once above them; put concise
+attributes in `.lf-tag` chips (“2 days”), and only remaining consequences in prose. Mark
+your advice with `lf-recommended` on the option's name, which draws the chip, order
+options naturally along the subject (e.g. smallest to largest change) with a recommended
+one in its natural place, and refer to options by title rather than position or letter.
 
-Let the user judge each option by its result rather than a description of it. Where the
-question is whether to take a change, such as a fix you recommend, lead the group above
-the options with one aligned comparison of the two results, such as the output each
-prints, each named for what produced it (“main”, “this branch”), rather than splitting
-them between the options. Where the options are distinct designs, show each one's
-picture, wording or diff inside it, in the same frame as the others. Leave a non-visual
-choice, such as a refactor, in words. Vary only what the choice changes. Where the user is to
-compare approaches, designs, wordings or behavior, read `authoring-comparisons.md` too.
+Let the user judge options by their actual results rather than descriptions: for a
+take-or-keep change, lead the group with one aligned comparison named for its sources
+(“main”, “this branch”); for distinct visual/wording designs, show each option's picture,
+wording, or diff inside the option in the same frame; leave non-visual refactors in words.
+Vary only what the choice changes. Read `authoring-comparisons.md` for visual, interactive,
+or blind comparisons.
 
 ## Asking and retiring
 
-Match the control to the answer: a widget declaring `question` (such as `lf-options`) for a
-choice, and a thread message with `--question` for words.
+Match the control to the answer: a widget declaring `question` (such as `lf-options`) for
+a choice, and a thread message with `--question` for words.
 
-Ask when it costs the user least: pair a quick follow-on question with the decision it
-depends on (“Merge the retry fix? If so, delete its branch?”), and wait when later options
-depend on an open answer. Give independent proposals their own choices beside their cases;
-one choice for a batch works only for clear-cut ones, and says why each is. Let the user
-pick several at once only where the picks interact, such as a cap on how many.
+Time questions to minimize user effort: pair a quick follow-on with the decision it
+depends on, hold questions that depend on an open answer, give independent proposals their
+own choices beside their cases (batch only clear-cut ones and say why), and allow
+multiple picks only when picks interact.
 
-Keep a question open until the user answers or withdraws it, or until it stops mattering,
-and then say what made it unnecessary. Retire it by removing its widget, or by
-adding `settled` to it, which any asking widget takes; the log keeps the user's answer.
-Mark a widget `invalidated` to ask it again (`authoring-revisions.md`).
+Keep a question open until the user answers or withdraws it, or until it becomes moot
+(then explain why). Retire a widget by removing it or adding `settled` (the log preserves
+any prior answer). To ask an answered question again, follow the registry's `$invalidated`.
 
 ## On the page
 
-Put each question, with its premise, its evidence and the widget that answers it, in a
-group with a stable `id` that opens with a heading asking it. Questions and Threads take
-its name from that heading, and pressing `q` brings the group's start to the top of the
-window:
+Wrap each question—its premise, evidence, and widget—in an `<lf-group>` with a stable `id`
+opening with a heading that asks the question. Questions and Threads take their name from
+that heading, and pressing `q` jumps to the group's start:
 
 ```html
 <lf-group id="material-q">
@@ -76,17 +66,15 @@ window:
 </lf-group>
 ```
 
-On a page that asks for one decision, ask it on the opening screen, after a line or two
-saying what you found and, where you recommend an answer, which. Show in its group the
-comparison that settles it, such as what each option does to the failing case, with its
-limits, so the user can answer without scrolling. Put the working behind it, such as the diagnosis, the
-patch or the log, below, collapsed when long. Place a question about one entry or claim
-beside it.
+On a single-decision page, put the question on the opening screen after a line or two
+stating your finding and recommendation, with the deciding comparison inside the group and
+deeper supporting material (diagnosis, patches, logs) below, collapsed when long. On
+multi-decision pages, place each question beside the entry or claim it concerns.
 
 ## Permission
 
-Ask permission for an action as a choice between keeping things as they are and taking the
-action, with the exact action in the heading and what it rests on in the prose:
+Ask permission as an explicit choice between keeping things as they are and taking the
+action, naming the exact action in the heading and what it covers in the prose:
 
 ```html
 <lf-group id="publish-report-question">
@@ -103,6 +91,5 @@ action, with the exact action in the heading and what it rests on in the prose:
 </lf-group>
 ```
 
-The answer stands through later edits and published versions. If the action or its evidence changes
-enough to invalidate it, say what changed and mark the widget or the picked member
-`invalidated` before asking again (`$invalidated`).
+The answer persists across revisions and published versions. If the action or its evidence
+changes enough to void it, ask again (`$invalidated`).

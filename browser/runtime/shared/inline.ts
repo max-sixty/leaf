@@ -74,7 +74,8 @@ const HTML_PHRASING_TAGS: ReadonlySet<string> = new Set([
   "wbr",
 ]);
 
-export const SKIP_TAGS: ReadonlySet<string> = new Set([
+// What HTML draws no words of.
+const SKIP_TAGS: ReadonlySet<string> = new Set([
   "template",
   "script",
   "style",
@@ -417,12 +418,10 @@ const DrawFormula = Mount.make(
     Effect.gen(function* () {
       yield* Stream.runForEach(changes, () =>
         Effect.sync(() => {
-          if (formulasReady()) {
-            typesetFormula(element, false);
-            return;
-          }
+          const draw = () => typesetFormula(element, false, undefined, true);
+          if (formulasReady()) return draw();
           const done = loadFormulas().then((ok) => {
-            if (ok) typesetFormula(element, false);
+            if (ok) draw();
           });
           element.dispatchEvent(new PendingTaskEvent(done));
         }),

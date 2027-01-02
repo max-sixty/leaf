@@ -35,7 +35,7 @@ import { claimPage } from "./margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
-const DRAWING_ORIGIN = "https://leaf.invalid";
+const DRAWING_ORIGIN = "http://leaf.localhost";
 const RENDER_VIEWPORT = { width: 1280, height: 720 } as const;
 const COPY =
   "This is a copy, so its controls don’t work. " +

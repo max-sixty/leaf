@@ -1393,6 +1393,42 @@ test(
   },
 );
 
+// Firefox draws a caret beside an empty span that hides a line's leading spaces in the
+// line's first word, which CodeMirror read back as a move there.
+for (const [name, source] of [
+  ["an item's later line", "> - Item\n>\n>       A\n>       \n>       B"],
+  ["a rule", "> a\n>\n>    ---\n>\nb"],
+] as const)
+  for (const key of ["ArrowLeft", "ArrowRight"] as const)
+    test(
+      `a held ${key} crosses the hidden spaces leading ${name}`,
+      { tag: "@firefox" },
+      async ({ page, serve }) => {
+        const back = key === "ArrowLeft";
+        await serveDraft(
+          serve,
+          page,
+          "Draft indent",
+          oneDraft("Draft indent", "indent", source),
+          { roots: true },
+        );
+        const field = await openEdit(page, "indent");
+        await rendered(page);
+        await setCaret(field, back ? source.length : 0);
+        let [at] = await readCaret(field);
+        for (let next = -1; next !== at;) {
+          if (next >= 0) at = next;
+          await page.keyboard.press(key);
+          await rendered(page);
+          [next] = await readCaret(field);
+          if (back) expect(next, `${key} from ${at}`).toBeLessThanOrEqual(at);
+          else expect(next, `${key} from ${at}`).toBeGreaterThanOrEqual(at);
+        }
+        expect(at).toBe(back ? 0 : source.length);
+        await page.keyboard.press("Escape");
+      },
+    );
+
 test(
   "keys at the edge of a draft's words act on what it shows",
   { tag: "@firefox" },

@@ -157,7 +157,7 @@ async function typeOnArrival(page: Page, words: string): Promise<Locator> {
 // Marks what a page asks for as it goes, which the page that replaces it doesn't.
 const MARK_LEAVING = `(() => {
   const send = window.fetch.bind(window);
-  addEventListener("pagehide", () => {
+  addEventListener("beforeunload", () => {
     window.fetch = (input, init) => {
       const headers = new Headers(init?.headers);
       headers.set("X-Leaving", "1");
@@ -792,9 +792,9 @@ test(
     await waitForWrite(hold, "Kept");
     await restarting(page, () => page.reload());
     const reloadWrite = await waitForWrite(hold, "Kept", 2);
-    await refuse(reloadWrite);
     await page.keyboard.press("c");
     const field = await typeOnArrival(page, " words");
+    await refuse(reloadWrite);
     const secondWrite = await waitForWrite(hold, "Kept words");
 
     await refuse(writesOf(hold, "Ke")[0]!);

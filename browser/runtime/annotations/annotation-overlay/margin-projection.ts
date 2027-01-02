@@ -133,6 +133,7 @@ import {
   pressLed,
   focused,
   isLocationWithin,
+  keysStartAt,
 } from "../../dom/focus.js";
 import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement, supplyFocus } from "../../features/anchor-travel.js";
@@ -1178,7 +1179,8 @@ export class MarginOverlay extends Context.Service<
       // with the card coming back beside them, and a walk resumes from that thread. A target
       // that takes focus and carries its widget's keys, as a table's row and a chart do, takes
       // the user back while it is in view, so those keys go on, a chart from the point the
-      // thread is about.
+      // thread is about. A user who is using a widget's keys at the target stays where they
+      // are, for the same reason.
       // One press is on trial, while the user tries it in use. Rejected:
       // a middle step out onto the target with the card still up, which only the focus
       // ring tells apart from the card: after a click its first press leaves the card up and
@@ -1212,12 +1214,21 @@ export class MarginOverlay extends Context.Service<
       // Whether the user is in the element carrying the key scope `name`, as the keyboard
       // reads where they are (dom/keyboard/key-location.ts).
       const userIn = (get: AtomRead, name: string) => locatedIn(get(keyLocation), name);
+      // Whether a widget's keys reach the user inside the target the card stands beside.
+      const usesKeysAt = (get: AtomRead, entry: Entry) => {
+        const at = get(keysStartAt);
+        return under(at, targetFor(entry)) && closestAcross(at, `[${KEY_SCOPE}]`) !== null;
+      };
       // The card's step, where the user stands to take it: in the card, in the cluster it
-      // hangs from, or nowhere, as after a press on its target.
+      // hangs from, in the target using a widget's keys, or nowhere, as after a press on
+      // its target.
       function keyboardRung(get: AtomRead, { atFocus = true } = {}) {
         get(railAtom);
         const selected = card.selection(get);
         if (!selected) return null;
+        const title = "close thread card";
+        if (atFocus && usesKeysAt(get, selected.entry))
+          return { title, out: () => closePreview() };
         if (atFocus) {
           // A press on the target leaves the card up and the user holding nothing, which
           // is still standing at the card's target: the card is theirs to take down.
@@ -1234,7 +1245,7 @@ export class MarginOverlay extends Context.Service<
             return null;
         }
         return {
-          title: "close thread card",
+          title,
           // Where it lands turns on whether a level of the user's own stands under it. A
           // cluster they unfolded themselves is that level, and it folds the moment focus
           // leaves the margin, so the close hands them back to the entry the card hangs

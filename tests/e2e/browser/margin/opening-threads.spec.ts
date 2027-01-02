@@ -1,5 +1,6 @@
 /** Where a thread opens from the margin, which card or panel shows it, and how each
  *  press the user makes is taken off again. */
+import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginOpeningThreads from "../../../in_page/margin_opening_threads.ts";
@@ -23,7 +24,12 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { currentLocationRing } from "../../harness/rings.ts";
-import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
+import {
+  addTestWidgetPackage,
+  leafPage,
+  runLeaf,
+  type ServedPage,
+} from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   compareWith,
@@ -1563,6 +1569,58 @@ test("Escape takes down the card Tab into a field brought", async ({ page, serve
   await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeVisible();
   await leaveCard(page);
 });
+
+// Tab into a commented widget brings its card up, perhaps over what its keys act on.
+test(
+  "Escape takes down the card Tab into a widget brought, and the widget's keys go on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const pkg = path.join(isolatedSession.dir, "host-keys");
+    addTestWidgetPackage(pkg, "lf-host-keys", {
+      moduleFixture: "host-keys-probe.js",
+      declaration: {
+        content: "empty",
+        example: '<lf-host-keys id="probe"></lf-host-keys>',
+      },
+    });
+    const served = await serve(
+      leafPage(
+        "Counter",
+        '<h1>Counter</h1><lf-host-keys id="probe"></lf-host-keys>' +
+          '<lf-group id="ship"><h2>Ship it?</h2><lf-options id="pick">' +
+          '<lf-option id="yes" label="Yes">Ship it.</lf-option>' +
+          '<lf-option id="no" label="No">Wait.</lf-option></lf-options></lf-group>',
+      ),
+      { packages: ["ui", pkg] },
+    );
+    for (const element of ["probe", "pick"])
+      await appendComment(served, `About the ${element}.`, { anchor: { element } });
+    await openPage(page, served.url);
+    await resized(page, 1201, 900);
+    const card = page.locator(".lf-margin-preview .lf-page-thread");
+    const count = page.locator("#probe output");
+
+    await tabOnto(page.locator("#probe button"));
+    await expect(card).toContainText("About the probe.");
+    await page.keyboard.press("y");
+    await expect(count).toHaveText("1");
+    await tabOnto(page.locator("#probe button"));
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await page.keyboard.press("y");
+    await expect(count).toHaveText("2");
+
+    await tabOnto(page.locator("#yes .lf-pick"));
+    await expect(card).toContainText("About the pick.");
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await page.keyboard.press("2");
+    await expect(page.locator("#no")).toHaveAttribute("selected", "");
+    // With no card up, Escape lets go of the widget.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("body")).toBeFocused();
+  },
+);
 
 test("tabbing between a block's fields opens no thread over them", async ({
   page,

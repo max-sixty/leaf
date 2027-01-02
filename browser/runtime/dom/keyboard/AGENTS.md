@@ -120,7 +120,8 @@ press there is no last step, so back leaves the page.
   view, else on the visible block, not on the control that opened it, so Tab carries on
   from there. A thread's card about something that takes focus and carries its widget's
   keys, such as a table's row or a chart, steps back onto it while it is in view, so those
-  keys go on. Page Map returns focus to whatever opened it.
+  keys go on. With the card up beside a user who is using a widget's keys, Escape puts
+  the card away and leaves them there. Page Map returns focus to whatever opened it.
 - Go-to, target hints, reactions and the command reference own the keyboard while active,
   and page search while the user is in its field. Each handles its own exit. Escape
   closes a surface even if it was open before the interaction began, and closing one with

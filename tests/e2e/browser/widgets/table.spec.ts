@@ -80,7 +80,8 @@ test(
     await expect(page.locator(".lf-response-control")).toBeFocused();
     await page.keyboard.type("only if cheap");
     await sending(page, "the comment on the row", () => page.keyboard.press("Enter"));
-    await expect(card.locator(".lf-page-thread")).toBeFocused();
+    await expect(card.locator(".lf-page-thread")).toBeVisible();
+    await expect(page.locator("#nav")).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();

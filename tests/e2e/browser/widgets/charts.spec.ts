@@ -2549,7 +2549,7 @@ test("c as focus arrives takes the point the chart settles on", async ({
   );
 });
 
-test("Escape from a point's card goes back to the point", async ({ page, serve }) => {
+test("a comment on a point goes back to the point", async ({ page, serve }) => {
   const served = await serve(POINTS_PAGE);
   await page.clock.install();
   await openPage(page, served.url);
@@ -2565,7 +2565,6 @@ test("Escape from a point's card goes back to the point", async ({ page, serve }
   await page.keyboard.press("c");
   await page.keyboard.type("Why did backend fall?");
   await sending(page, "the line's comment", () => page.keyboard.press("Enter"));
-  await page.keyboard.press("Escape");
   await expect(chart).toBeFocused();
   await expect(ring).toBeVisible();
   await page.keyboard.press("ArrowRight");

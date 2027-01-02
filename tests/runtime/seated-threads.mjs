@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { Atom, Html, Layer, Schema } from "/vendor/effect-ui.js";
 import { renderHost, widgetProps, ThreadCards } from "/runtime/leaf.js";
 import { ThreadCard } from "/runtime/records/thread/card.js";
-import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
@@ -43,17 +42,9 @@ const CardHost = Html.component({
  *  boot fixture.
  * @param {ReturnType<import("./boot.mjs").openBoot>} fixture */
 export function seatedThreads(fixture) {
-  // Layer supplying `commands` as the acts threads' cards take (`ThreadActions`).
-  const commandsLayer = (commands) =>
-    Layer.succeed(ThreadActions, {
-      ...fixture.get(ThreadActions),
-      commands,
-    });
-
-  /** Mount the page widget `id`, whose view draws an outlet for the threads about it,
-   *  with `commands` as the acts its threads' cards take (`ThreadActions`). Gives,
-   *  once the widget has drawn, its element and what takes it down. */
-  async function mountSeat(id, commands, { layer = Layer.empty } = {}) {
+  /** Mount the page widget `id`, whose view draws an outlet for the threads about it.
+   *  Gives, once the widget has drawn, its element and what takes it down. */
+  async function mountSeat(id, { layer = Layer.empty } = {}) {
     const tag = `lf-seat-test-${++count}`;
     modules[tag] = `widgets/${tag}.js`;
     adoptRegistry({
@@ -82,7 +73,7 @@ export function seatedThreads(fixture) {
     const template = document.createElement("template");
     template.innerHTML = `<${tag} id="${id}"></${tag}>`;
     const tree = fixture.mountTree(holder, walkSource(template.content), {
-      layer: Layer.merge(commandsLayer(commands), layer),
+      layer,
     });
     // The widget draws its element anew once its code arrives, which the page's
     // presentation waits for.
@@ -99,18 +90,14 @@ export function seatedThreads(fixture) {
   }
 
   /** Draw the card of the thread `key` names in a box of its own on the page, as the
-   *  surface `surface` draws it, with `commands` as the acts it takes (`ThreadActions`).
-   *  Gives the box and what takes the card down. */
-  function mountCard(key, commands, { surface = "margin" } = {}) {
+   *  surface `surface` draws it. Gives the box and what takes the card down. */
+  function mountCard(key, { surface = "margin" } = {}) {
     const host = document.createElement("div");
     document.body.append(host);
     const view = fixture.mountChrome(
       CardHost,
       host,
       Atom.make({ thread: key, surface }),
-      {
-        layer: commandsLayer(commands),
-      },
     );
     return {
       host,

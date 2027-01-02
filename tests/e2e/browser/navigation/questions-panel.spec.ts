@@ -1472,7 +1472,7 @@ test("going to a question by name says its place in Questions", async ({
   await expectWalkPosition(page, "Question 3 of 3");
   await leafCommands.call("goToWork", page, "widget:step");
   await expect(page.locator("#step-ask")).toBeFocused();
-  await expect(page.locator(".lf-live")).toHaveText("Answered: Keep it");
+  await expect(page.locator(".lf-live")).toContainText("Answered: Keep it");
   await expectWalkPosition(page, null);
 });
 
@@ -1689,7 +1689,9 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
   await expect(icon.locator(".lf-fp-badge")).toHaveText("");
   await page.clock.runFor(100);
   await page.waitForFunction(() =>
-    Boolean((window as QuestionsWindow).__lfSpoken?.includes("No questions")),
+    (window as QuestionsWindow).__lfSpoken?.some((said) =>
+      said.includes("No questions"),
+    ),
   );
 
   await expect(icon).toHaveAttribute("data-lf-cleared", "");

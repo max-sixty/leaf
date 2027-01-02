@@ -248,7 +248,7 @@ test("mid-press go-to sequence and focused pick marks survive draft and stamped 
 
   await page.keyboard.press("2");
   await expect(page.locator("#lk-two")).toHaveAttribute("selected", "");
-  await expect(page.locator(".lf-live")).toHaveText("Two");
+  await expect(page.locator(".lf-live")).toContainText("Two");
   await roundTrip(page);
 });
 

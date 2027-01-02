@@ -269,14 +269,14 @@ export async function heardList(
   const heard: string[] = [];
   for (let i = 0; i < count; i += 1) {
     await page.keyboard.press("Tab");
-    await expect(live).toHaveText(/^Hint \S+: /);
+    await expect(live).toHaveText(/Hint \S+: /);
     if (heard.length > 0) {
       await expect(live).not.toHaveText(heard.at(-1)!);
     }
     heard.push((await live.textContent()) ?? "");
   }
   return heard.map((one) => {
-    const match = /^Hint (\S+): (.+?)\.? Enter.*$/.exec(one);
+    const match = /Hint (\S+): (.+?)\.? Enter.*$/.exec(one);
     expect(match, `unexpected live text: ${one}`).not.toBeNull();
     return [match![2]!, match![1]!] as const;
   });

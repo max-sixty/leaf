@@ -724,7 +724,7 @@ test("a scroll that sends no scrollend still refreshes the hints", async ({
 
   // A letter the map doesn't hold is reported and costs the user nothing else.
   await page.keyboard.press("q");
-  await expect(page.locator(".lf-live")).toHaveText(
+  await expect(page.locator(".lf-live")).toContainText(
     "No q shortcut here. The current hints are unchanged.",
   );
   await expect(hints).toHaveCount(3);

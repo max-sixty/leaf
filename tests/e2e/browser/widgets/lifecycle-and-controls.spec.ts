@@ -360,7 +360,7 @@ test("a failed widget's saved draft can be copied", async ({ page, serve }) => {
   await expect(error.locator(".lf-error-draft-label")).toHaveText("Your draft");
   await expect(error.locator("pre.lf-unsent")).toHaveText(saved);
   await error.getByRole("button", { name: "Copy draft", exact: true }).click();
-  await expect(page.locator(".lf-live")).toHaveText("Draft copied");
+  await expect(page.locator(".lf-live")).toContainText("Draft copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(saved);
 });
 

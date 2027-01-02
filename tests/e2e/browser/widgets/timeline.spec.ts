@@ -162,7 +162,7 @@ test("timeline steps by every route and keeps the step", async ({ page, serve })
   await expect(position).toHaveText("Step 2 of 6 · 0.2 s");
   await page.keyboard.press("ArrowRight");
   await expect(position).toHaveText("Step 3 of 6 · 1 s");
-  await expect(page.locator(".lf-live")).toHaveText(
+  await expect(page.locator(".lf-live")).toContainText(
     "Step 3 of 6 · 1 s. Job B: Reads balance: 100",
   );
   await page.keyboard.press("End");
@@ -471,7 +471,7 @@ test("compared runs line up on one axis under one playhead and show short-form l
 
   await nextButton.click();
   await page.keyboard.press("ArrowRight");
-  await expect(page.locator(".lf-live")).toHaveText(
+  await expect(page.locator(".lf-live")).toContainText(
     "Step 3 of 4 · 5.2 s. Before the fix · Job B: Writes 70",
   );
 

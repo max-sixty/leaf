@@ -394,7 +394,7 @@ test("a thread question waits until answered", async ({ browser, page, serve }) 
     "aria-pressed",
     "true",
   );
-  await expect(page.locator(".lf-live")).toHaveText("Logs");
+  await expect(page.locator(".lf-live")).toContainText("Logs");
   const actions = (await served.readEvents()).filter((e) => e.kind === "action");
   expect(actions.at(-1)?.["widget"]).toBe("tq-set");
   expect(actions.at(-1)?.["verb"]).toBe("choose");

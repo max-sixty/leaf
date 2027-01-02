@@ -1110,7 +1110,7 @@ test("resume writing opens words whose box is gone as a comment on the page", as
   await expect(box).toBeFocused();
   await expect(box).toHaveJSProperty("value", joined);
   expect(await readCaret(box)).toEqual([joined.length, joined.length]);
-  await expect(next.locator(".lf-live")).toHaveText(
+  await expect(next.locator(".lf-live")).toContainText(
     "Draft moved to the page’s comment box",
   );
   expect(await storedDraftText(next, "widget:edit:editable")).toBeNull();

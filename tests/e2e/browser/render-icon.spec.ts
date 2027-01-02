@@ -878,7 +878,7 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
   await page.keyboard.press("t");
   await expect(page.locator(panelView("thread"))).toBeVisible();
   await sending(page, "the resolve", () => page.keyboard.press("r"));
-  await expect(live).toHaveText("All threads resolved");
+  await expect(live).toContainText("All threads resolved");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
   await panelSettled(page, false);
@@ -889,13 +889,13 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
   await sending(page, "taking the answer back", () =>
     page.getByRole("checkbox", { name: "Wax" }).click(),
   );
-  await expect(live).toHaveText(/^Chose “Wax”/);
+  await expect(live).toContainText("Chose “Wax”");
   expect(await peek.isVisible()).toBe(false);
 
   await page.keyboard.press("t");
   await expect(peek).toHaveText("No open threads");
   await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
-  await expect(live).toHaveText(/^Undone: /);
+  await expect(live).toContainText("Undone: ");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
   await expect(peek).toHaveText(/^Undone: /);

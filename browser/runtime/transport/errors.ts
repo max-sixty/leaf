@@ -138,9 +138,6 @@ function createErrorsService({
   record: (type: string, detail?: Record<string, unknown>) => void;
 }): ErrorsService {
   let raised = 0;
-  // Errors raised in one task are announced together: the live region keeps only the
-  // last of several words written to it at once (notifications.js, `announce`).
-  let unsaid: string[] = [];
 
   function raise(
     message: string,
@@ -153,15 +150,7 @@ function createErrorsService({
     stays = false,
   ): ErrorHandle {
     const id = ++raised;
-    if (say && !unsaid.length)
-      queueMicrotask(() => {
-        thisSpeak();
-      });
-    function thisSpeak() {
-      speak(unsaid.map((said) => said.replace(/\.$/, "")).join(". "));
-      unsaid = [];
-    }
-    if (say) unsaid.push(message);
+    if (say) speak(message);
     record("error", { message, stack: new Error(message).stack ?? "" });
     publish([
       Object.freeze({

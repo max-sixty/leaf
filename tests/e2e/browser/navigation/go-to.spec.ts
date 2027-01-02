@@ -234,7 +234,7 @@ test("generated hints include links revealed by a page widget", async ({
   const firstCode = (await chips.first().getAttribute("data-lf-hint-code"))!;
   expect(firstCode).toBeTruthy();
   await page.keyboard.press("Tab");
-  await expect(page.locator(".lf-live")).toHaveText(
+  await expect(page.locator(".lf-live")).toContainText(
     `Hint ${firstCode}: Link, Migration plan. Enter go to target`,
   );
   const code = (await chips.nth(1).getAttribute("data-lf-hint-code"))!;
@@ -383,7 +383,7 @@ test("generated hints fit the visible screen", async ({ page, serve }) => {
   for (let i = 0; i <= underIndex; i += 1) {
     await page.keyboard.press("Tab");
   }
-  await expect(page.locator(".lf-live")).toHaveText(
+  await expect(page.locator(".lf-live")).toContainText(
     `Hint ${underCode}: Link, Over the top. Enter go to target`,
   );
   await page.keyboard.press("Enter");
@@ -1014,7 +1014,7 @@ test("an armed go to names itself, Leaf's own controls, and menu-row keys withou
     await expect(field).toHaveAttribute("placeholder", "No visible threads");
     await leave.click();
     await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
-    await expect(page.locator(".lf-live")).toHaveText("Go to cancelled");
+    await expect(page.locator(".lf-live")).toContainText("Go to cancelled");
     await expect(name).toBeHidden();
     await expect(leave).toHaveCount(0);
   });
@@ -1159,7 +1159,7 @@ test("go to stands a jump wearing its key at each edge the page can reach", asyn
   let reached = false;
   for (let i = 0; i < total; i += 1) {
     await page.keyboard.press("Tab");
-    await expect(live).toHaveText(/^Hint \S+: /);
+    await expect(live).toHaveText(/Hint \S+: /);
     if (heard.length > 0) await expect(live).not.toHaveText(heard.at(-1)!);
     const text = (await live.textContent()) ?? "";
     heard.push(text);
@@ -2464,7 +2464,7 @@ test("go to filters keep the margin's entries and threads, and an empty one hold
     await scrollSettled(page);
     await page.keyboard.press("g");
     await page.keyboard.press("h");
-    await expect(live).toHaveText("No visible hyperlinks");
+    await expect(live).toContainText("No visible hyperlinks");
     await expect(shown).toHaveCount(0);
     const said = await observeLiveRegion(page);
     const news = "Agent replied — open Threads";
@@ -2476,10 +2476,10 @@ test("go to filters keep the margin's entries and threads, and an empty one hold
     await page.keyboard.press("Escape");
     await expect(shown.first()).toBeVisible();
     await expectPanelSays(page, news);
-    await expect(live).toHaveText(news);
+    await expect(live).toContainText(news);
     await page.keyboard.press("Escape");
-    await expect(live).toHaveText("Go to cancelled");
-    expect((await said()).filter((words) => words === news)).toHaveLength(1);
+    await expect(live).toContainText("Go to cancelled");
+    expect((await said()).filter((words) => words.includes(news))).toHaveLength(1);
   });
 });
 
@@ -2622,6 +2622,8 @@ leaf</a>. <span id="note" hidden>curated source</span></p>
   };
   await opened(() => named.click());
   await opened(() => goToAddress(page, "Link", "named"));
-  await expect(page.locator(".lf-live")).toHaveText("Opened Leaf guide in a new tab");
+  await expect(page.locator(".lf-live")).toContainText(
+    "Opened Leaf guide in a new tab",
+  );
   await expect(named).toBeVisible();
 });

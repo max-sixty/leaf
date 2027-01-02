@@ -458,7 +458,7 @@ noticeTest(
 );
 
 noticeTest(
-  "overlapping announcements deliver each announcement instead of cancelling the earlier one",
+  "announcements that overlap are said as one, and a later one on its own",
   ({ announce }, t) =>
     Effect.gen(function* () {
       // Each announcement the live region draws (`LiveRegion`).
@@ -473,19 +473,14 @@ noticeTest(
       yield* TestClock.adjust(10);
       announce("Second");
       yield* TestClock.adjust(30);
-      assert.deepEqual(spoken, ["First", "Second"]);
-
-      spoken.length = 0;
-      announce("Same update");
-      yield* TestClock.adjust(10);
-      announce("Same update");
+      announce("Third");
       yield* TestClock.adjust(30);
-      assert.deepEqual(spoken, ["Same update", "Same update"]);
+      assert.deepEqual(spoken, ["First · Second", "Third"]);
     }),
 );
 
 noticeTest(
-  "overlapping identical ANNOUNCE events render distinct live-region texts without moving focus",
+  "the same words said again change the live region's text without moving focus",
   (_notifications, t) =>
     Effect.gen(function* () {
       const host = document.createElement("div");
@@ -507,18 +502,14 @@ noticeTest(
       const region = host.querySelector(".lf-live");
       assert.ok(region);
 
-      // Two identical `lf-announce` events overlapping in flight render distinct text
-      // (`"Same update"` then `"Same update\u00a0"`) on the same node without moving focus.
       window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: "Same update" }));
-      yield* TestClock.adjust(10);
-      window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: "Same update" }));
-
-      yield* TestClock.adjust(20);
+      yield* TestClock.adjust(30);
       yield* Effect.yieldNow;
       const firstText = region.textContent;
       assert.equal(firstText, "Same update");
 
-      yield* TestClock.adjust(10);
+      window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: "Same update" }));
+      yield* TestClock.adjust(30);
       yield* Effect.yieldNow;
       const secondText = region.textContent;
       assert.equal(secondText, "Same update\u00a0");

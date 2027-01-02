@@ -694,7 +694,7 @@ test("focus leaving a grabbed grip puts the card back", async ({ page, serve }) 
 
   await page.keyboard.press("Tab");
   await expect(page.locator("#col-todo > #card-heater")).toHaveCount(1);
-  await expect(page.locator(".lf-live")).toHaveText("Heated perch — move cancelled");
+  await expect(page.locator(".lf-live")).toContainText("Heated perch — move cancelled");
   await gesturesInPage.waitFor("dragIsReleased", page);
   await expect(page.locator(".lf-lift")).toHaveCount(0);
   expect(posts).toHaveLength(0);

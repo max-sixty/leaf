@@ -902,7 +902,7 @@ test("a page with no version counts changes from the user's last visit", async (
   await revise(served, BETA);
   await waitForRevision(page, 2);
   await attention(page, true);
-  await expect(live).toHaveText("1 change since your last visit");
+  await expect(live).toContainText("1 change since your last visit");
 
   await attention(page, false);
   await waitForSeen(served, [1, 2]);

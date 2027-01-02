@@ -336,7 +336,8 @@ const hintMap = (t, names) =>
         Effect.gen(function* () {
           yield* afterTask();
           yield* TestClock.adjust(30);
-          return readAtom(announcementAtom)?.words ?? "";
+          // Presses made with no time between them are said as one.
+          return (readAtom(announcementAtom)?.words ?? "").split(" · ").at(-1);
         }),
     };
   });

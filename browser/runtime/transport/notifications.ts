@@ -278,22 +278,33 @@ export class Notifications extends Context.Service<
           setAtom(gestured, Object.freeze({ moment, beat }));
         }
 
+        // What is to be said next.
+        const unsaid: (Words | ((get: AtomRead) => Words))[] = [];
+
         function announceInLayer(msg: Words | ((get: AtomRead) => Words)) {
-          // Each announcement is said as one of its own (`said`), so the same words said
-          // again arrive afresh, even when two arrivals' delays overlap. Words read off
-          // the page, as the keys an announcement names (`sayKeys`), come as a function of
-          // the registry's reads, read as they are said: after the gesture's frame has
-          // laid the page out, so the reading lays out nothing in the gesture's own task.
+          // Announcements that come this close together are said as one: a browser tells
+          // a screen reader only the last of the texts the live region holds between two
+          // of its updates, and one act can announce twice, as a Resolve and the thread it
+          // goes on to. Each is numbered (`said`), so the same words said again arrive
+          // afresh. Words read off the page, as the keys an announcement names
+          // (`sayKeys`), come as a function of the registry's reads, read as they are
+          // said: after the gesture's frame has laid the page out, so the reading lays out
+          // nothing in the gesture's own task.
+          if (unsaid.push(msg) > 1) return;
           runAnnounce(
             Effect.sleep(30).pipe(
               Effect.andThen(
                 Effect.sync(() => {
                   const said = (registry.get(announced)?.said ?? 0) + 1;
-                  const words = typeof msg === "function" ? msg(readInRegistry) : msg;
-                  setAtom(
-                    announced,
-                    Object.freeze({ said, words: wordsText(words).trim() }),
-                  );
+                  const words = unsaid
+                    .splice(0)
+                    .map((one) =>
+                      typeof one === "function" ? one(readInRegistry) : one,
+                    )
+                    .map((one) => wordsText(one).trim())
+                    .filter(Boolean)
+                    .join(" · ");
+                  setAtom(announced, Object.freeze({ said, words }));
                 }),
               ),
             ),

@@ -500,7 +500,7 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
       );
       await expect(target).toBeFocused();
       await expect(target).toBeInViewport();
-      await expect(page.locator(".lf-live")).toHaveText(`Opened ${exactText}.`);
+      await expect(page.locator(".lf-live")).toContainText(`Opened ${exactText}.`);
     }
   }
 });

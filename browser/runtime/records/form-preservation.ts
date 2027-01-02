@@ -93,6 +93,7 @@ import { fieldValues, givesAnswer } from "../shared/question.js";
 import { tellSet } from "../lib/widget-events.js";
 import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
+import { widgetAt } from "../base/widget-roots.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 import type { Caret } from "../base/saved-position.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
@@ -391,6 +392,13 @@ export function focusByKey(
 type FieldIdentity = { id?: string; widget?: string; tag?: string; field?: string };
 // The words in an editor the user wrote in, after its label (`captureTyped`).
 export type TypedWords = FieldIdentity & { words: string; label?: string };
+/** The words in a plain field a widget draws for itself (`captureDrawn`), by the widget's
+ *  id and the field's name in it, and the page's revision as they were kept. */
+export type DrawnWords = {
+  words: string;
+  label: string;
+  drawn: { widget: string; name: string; revision: number | null };
+};
 export type CarryRecord = {
   id: string;
   name: string;
@@ -582,6 +590,47 @@ export const captureTyped = (inputs: UserInputsService): [Element, TypedWords][]
     return words.trim()
       ? [[node, { words, ...(label && { label }), ...identity(node) }]]
       : [];
+  });
+
+type Field = HTMLInputElement | HTMLTextAreaElement;
+const isField = (node: Element): node is Field =>
+  node.matches("input, textarea") && typesText(node);
+// What names a field in its widget: its id, or else its `name` or its label, in its row.
+const drawnName = (field: Field) =>
+  field.id ||
+  JSON.stringify([
+    field.name || accessibleName(field),
+    closestAcross(field, "[data-lf-item]")?.getAttribute("data-lf-item"),
+  ]);
+/** The field `name` names in `widget`, or null where none or several are. */
+export const drawnField = (widget: Element, name: string): Field | null => {
+  const [found, another] = placesIn(widget, "input, textarea").filter(
+    (node): node is Field =>
+      isField(node) && widgetAt(node) === widget && drawnName(node) === name,
+  );
+  return another ? null : (found ?? null);
+};
+/** Whether `widget` has `field` on show, wherever the page has the widget itself. */
+export const onShow = (field: Element, widget: Element) =>
+  field.checkVisibility() || !widget.checkVisibility();
+/** The fields the page's widgets draw and have on show, which still hold the words the
+ *  user `left` there. One that its widget has closed or emptied has had its answer. */
+export const captureDrawn = (
+  { changed }: UserInputsService,
+  left: WeakMap<Element, string>,
+  revision: number | null,
+): [Field, DrawnWords][] =>
+  [...changed].flatMap((field) => {
+    if (!isField(field) || heldSecret(field)) return [];
+    const { value: words } = field;
+    const widget = widgetAt(field);
+    if (!words.trim() || left.get(field) !== words || !widget) return [];
+    if (isAuthoredNode(field) || elementById(widget.id, pageDocument()) !== widget)
+      return [];
+    const name = drawnName(field);
+    if (!onShow(field, widget) || drawnField(widget, name) !== field) return [];
+    const drawn = { widget: widget.id, name, revision };
+    return [[field, { words, label: accessibleName(field), drawn }]];
   });
 
 // What a reload carries of the page (records/history.js): its controls' states and the

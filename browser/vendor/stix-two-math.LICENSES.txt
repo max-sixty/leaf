@@ -1,6 +1,10 @@
 Third-party licenses for stix-two-math
 
-===== @fontsource/stix-two-math 6.0.0 (OFL-1.1) =====
+
+
+===== STIX Two Math 2.13 b171 (OFL-1.1) =====
+https://github.com/stipub/stixfonts/tree/v2.13b171
+
 Copyright 2001-2021 The STIX Fonts Project Authors (https://github.com/stipub/stixfonts), with Reserved Font Name "TM Math". STIX Fonts™ is a trademark of The Institute of Electrical and Electronics Engineers, Inc.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
@@ -20,7 +24,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
+fonts, including any derivative works, can be bundled, embedded,
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The

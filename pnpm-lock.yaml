@@ -266,9 +266,6 @@ importers:
       '@floating-ui/dom':
         specifier: 1.8.1
         version: 1.8.1
-      '@fontsource/stix-two-math':
-        specifier: 6.0.0
-        version: 6.0.0
       '@happy-dom/global-registrator':
         specifier: 21.0.4
         version: 21.0.4
@@ -1385,9 +1382,6 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
-
-  '@fontsource/stix-two-math@6.0.0':
-    resolution: {integrity: sha512-5wBk3CEJVXBlnl5dOGXzpYh/XKbn3Xf07rr7neLoWhGLYMOJzKj5oXjoc4x0PGaEkYTWh0T8NRH3yAtAcxIGKw==}
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
@@ -7001,8 +6995,6 @@ snapshots:
       '@floating-ui/utils': 0.2.13
 
   '@floating-ui/utils@0.2.13': {}
-
-  '@fontsource/stix-two-math@6.0.0': {}
 
   '@google/genai@3.6.1(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.2.0)(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)':
     dependencies:

@@ -63,7 +63,6 @@
     "@eslint/css": "^2.0.1",
     "@eslint/js": "10.0.1",
     "@floating-ui/dom": "1.8.1",
-    "@fontsource/stix-two-math": "6.0.0",
     "@happy-dom/global-registrator": "21.0.4",
     "@jmespath-community/jmespath": "^1.6.0",
     "@lezer/common": "1.5.7",

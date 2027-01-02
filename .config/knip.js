@@ -100,8 +100,6 @@ export default {
     "@cloudflare/workers-types",
     // Transitive TypeScript plugin bundled with `@effect/tsgo` and listed in `tsconfig.json` files.
     "@effect/language-service",
-    // A font file, which `build/vendor.ts` names by path.
-    "@fontsource/stix-two-math",
     // Direct version pin for CodeMirror's bundled Lezer core (`browser/vendor/codemirror.esm.js`).
     "@lezer/common",
     // CLI version read from `package.json` in `worker/Dockerfile` and `worker/test/config.test.ts`.

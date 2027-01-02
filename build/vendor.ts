@@ -1040,12 +1040,15 @@ const bundles = {
 
   // The maths font a formula falls back on where the computer has none
   // (`runtime/shared/formulas.ts`), a file of its own so that only that computer
-  // downloads it. The one name its license reserves is TM Math.
+  // downloads it. This is STIX Two Math 2.13 b171 as its makers publish it
+  // (`fonts/static_ttf_woff2/STIXTwoMath-Regular.woff2` at their tag `v2.13b171`), since
+  // the npm package leaves out its alternate glyphs and some of the pieces that stretch
+  // a bracket. No package ships it whole, so the committed file is its own source.
   "stix-two-math": () => ({
     out: `${assets}/vendor/stix-two-math.woff2`,
-    entryPoints: [
-      "@fontsource/stix-two-math/files/stix-two-math-math-400-normal.woff2",
-    ],
+    entryPoints: [`${assets}/vendor/stix-two-math.woff2`],
+    allowOverwrite: true,
+    notice: input("entries/stix-two-math/LICENSE.txt"),
     loader: { ".woff2": "copy" },
   }),
 

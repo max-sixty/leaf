@@ -1641,6 +1641,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               since: DateTime.formatIso(yield* DateTime.now),
             };
             yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
+            // The page's own error isn't the user's next message.
+            yield* txnAppend(page, { kind: "error", author: "page", text: "it threw" });
             const leaseScope = yield* Scope.make();
             yield* leases
               .takeLease(home.sessionLeasePath("s-srv", "wait"))

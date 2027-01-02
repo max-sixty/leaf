@@ -428,9 +428,11 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               const { closedAt } = turn;
               // Claude Code tells the model that the user hasn't written since a stop,
               // until they type in the terminal, and not to go on with what they stopped.
-              // Input from before the stop can't answer it, so only later input says so.
-              line += inputs.some(({ ts }) =>
-                DateTime.isGreaterThan(DateTime.makeUnsafe(ts), closedAt),
+              // Only what the user did after the stop answers it.
+              line += inputs.some(
+                ({ author, ts }) =>
+                  author === "user" &&
+                  DateTime.isGreaterThan(DateTime.makeUnsafe(ts), closedAt),
               )
                 ? " The user acted on the page after you were stopped, and that counts as" +
                   " their next message here: a note that they have not written since the" +
